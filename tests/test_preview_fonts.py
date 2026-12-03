@@ -39,7 +39,7 @@ class FontTests(unittest.TestCase):
             root=Path(tmp);one=root/'one.ttf';two=root/'two.ttf'
             fixture(one,'Inter Tight',600,True);fixture(two,'Onest',600,False)
             first,a=r.stage_caption_font(one,r.CAPTION_FONTS['1'][0],root)
-            second,b=r.stage_caption_font(two,r.CAPTION_FONTS['2'][0],root)
+            second,b=r.stage_caption_font(two,r.LEGACY_ONEST,root)
             again,c=r.stage_caption_font(one,r.CAPTION_FONTS['1'][0],root)
             self.assertEqual(a['family'],'Inter Tight')
             self.assertEqual(b['family'],'Onest')
@@ -49,7 +49,7 @@ class FontTests(unittest.TestCase):
     def test_onest_and_missing_cyrillic(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'onest.ttf';fixture(p,'Onest',600,False)
-            self.assertEqual(r._validate_font(p,r.CAPTION_FONTS['2'][0],'АБВ'),p)
-            with self.assertRaises(r.ExportError):r._validate_font(p,r.CAPTION_FONTS['2'][0],'Я')
+            self.assertEqual(r._validate_font(p,r.LEGACY_ONEST,'АБВ'),p)
+            with self.assertRaises(r.ExportError):r._validate_font(p,r.LEGACY_ONEST,'Я')
 
 if __name__=='__main__':unittest.main()

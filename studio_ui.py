@@ -273,8 +273,10 @@ class ProfilesDialog(QDialog):
         from remotion_export import caption_font_status
         from studio_profiles import active_template
         for a,w in self.states.items():
-            try:active_template(a);w.setText('Сохранённый локальный стиль')
-            except FileNotFoundError:w.setText('Встроенный стиль Factory')
+            if a=='2':w.setText('Glossy Color · цветные оригиналы, Verdana Bold, динамичный монтаж')
+            else:
+                try:active_template(a);w.setText('Сохранённый локальный стиль')
+                except FileNotFoundError:w.setText('Встроенный стиль Factory')
             self.fonts[a].setText(caption_font_status(a))
     def pick_font(self,a):
         self.host.pick_caption_font(a);self.refresh()

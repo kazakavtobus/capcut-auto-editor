@@ -30,11 +30,22 @@ def cycle_cuts(reference,total,beats,minimum=3):
         result.append((left+right)//2);result.sort()
     return result
 
-def prepare_cycle_files(clips,folder,progress=None):
+def prepare_cycle_files(clips,folder,progress=None,color=False):
     """Keep stored clips unchanged; extend short clips only for this draft."""
     paths=[]
     for i,row in enumerate(clips):
         p=Path(row['path'])
+        if color:
+            original=Path(row['original_path'])
+            if not original.is_file():raise ValueError('Не найден цветной оригинал: '+str(original))
+            # Reconstruct the same stored five-second interval without baked-in grayscale.
+            dest=Path(folder)/('color-'+str(row['id'])+'.mp4')
+            if not dest.is_file():
+                if progress:progress('Цветной исходник: '+original.name)
+                ffmpeg(['-ss',str(int(row['idx'])*5),'-i',original,'-t','5','-map','0:v:0','-an',
+                        '-vf','scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1,fps=30,format=yuv420p',
+                        '-c:v','libx264','-preset','veryfast','-crf','19',dest])
+            p=dest
         duration=media_info(p,'video')['duration']
         if duration<MIN_FOOTAGE_US:raise ValueError('Футаж короче 3 секунд: '+p.name)
         if duration<4_950_000:
@@ -53,6 +64,11 @@ def factory_project_root(settings):
 def reference_style(account):
     """Read the saved legacy style only as local data; no editor installation required."""
     account=str(account)
+    if account=='2':
+        return {'look':'glossy-v1','reference':[1800000,3400000,5500000,6900000,8900000,10500000,12700000,14300000,16500000,18400000,20200000,22500000],
+                'font':'Verdana-Bold.ttf','font_size':17,'color':'#fff4d6','transform':{'x':0,'y':-.23},
+                'effects':[{'type':'brightness','value':-.015},{'type':'contrast','value':.10}],
+                'transition':100000,'animations':[{'type':'in','duration':100000},{'type':'out','duration':0}]}
     base={'reference':[4266666,8016666,11316666,14600000,17216666,19383333,21500000,22550000] if account=='1' else [4266666,8016666,10000000],
           'font':'InterTight-SemiBoldItalic.ttf' if account=='1' else 'Onest-SemiBold.ttf',
           'font_size':15,'color':'#ffffff','transform':{'x':0,'y':0},
@@ -104,7 +120,7 @@ def build_factory(audio,videos,folder,name,bounds,rows,account,style):
             tracks[1]['segments'].append(seg(mid,a,b,refs,clip={'transform':style['transform']}))
         if not tracks[1]['segments']:raise ValueError('Нет пригодных субтитров.')
         aid=add('audios',{'path':audio_file.name});tracks[2]['segments'].append(seg(aid,0,duration,volume=1))
-        doc={'id':uid(),'name':name,'duration':duration,'format':'tiktok-factory-1','tracks':tracks,'materials':mats}
+        doc={'id':uid(),'name':name,'duration':duration,'format':'tiktok-factory-1','tracks':tracks,'materials':mats,'visual_profile':style.get('look','classic')}
         (work/'draft_content.json').write_text(json.dumps(doc,ensure_ascii=False),encoding='utf-8')
         if project.exists():raise FileExistsError(project)
         # Move the complete local timeline atomically; no external editor paths.
@@ -133,7 +149,19 @@ def render_batch(audio,settings,counts,progress=None,library=None):
     track_hash=song_hash(audio)
     plans={}
     for account,style in styles.items():
-        plans[account]=cycle_cuts(style['reference'],duration,beats,footage_count)
+        if style.get('look')=='glossy-v1':
+            # Independent tempo: cuts near beats, roughly 1.4–2.2 seconds.
+            bounds=[];pos=0;pattern=(1800000,1600000,2100000,1400000,2000000,1600000,2200000)
+            while duration-pos>2400000:
+                target=pos+pattern[len(bounds)%len(pattern)]
+                candidates=[int(b) for b in beats if pos+1000000<=b<=min(pos+2300000,duration-600000) and abs(b-target)<=180000]
+                end=min(candidates,key=lambda b:abs(b-target)) if candidates else target
+                bounds.append(end);pos=end
+            bounds.append(duration)
+            while len(bounds)<footage_count:
+                left,right=max(zip([0]+bounds,bounds),key=lambda ab:ab[1]-ab[0]);bounds.append((left+right)//2);bounds.sort()
+            plans[account]=bounds
+        else:plans[account]=cycle_cuts(style['reference'],duration,beats,footage_count)
     projects=[];last_info={}
     with tempfile.TemporaryDirectory() as tmp:
         srt=Path(tmp)/'lyrics.srt';to_srt(rows,srt)
@@ -142,12 +170,12 @@ def render_batch(audio,settings,counts,progress=None,library=None):
                 label=account_name(settings,account)
                 say(f'Проект {len(projects)+1}/{total} · {label}')
                 bounds=plans[account]
-                try:clips=lib.choose(footage_count,distinct_sources=True,song=track_hash)
+                try:clips=lib.choose(footage_count,distinct_sources=True,song=track_hash,require_original=styles[account].get('look')=='glossy-v1')
                 except ValueError as exc:raise ValueError(f'Уже создано {len(projects)} из {total} проектов. '+str(exc)) from exc
                 name=unique_project_name(folder,Path(f'{label} — {title}.mp3'.replace('/', ' ').replace('\\',' ')))
                 reused=sum(bool(r.get('recent_reuse')) for r in clips)
                 say(f'Подбор: {footage_count-reused} свежих, {reused} недавних футажей')
-                paths=prepare_cycle_files(clips,tmp,say)
+                paths=prepare_cycle_files(clips,tmp,say,color=styles[account].get('look')=='glossy-v1')
                 project,info=build_factory(audio,paths,folder,name,bounds,rows,account,styles[account])
                 assets=project/'AutoAssets'
                 to_srt(rows,assets/'lyrics.srt')

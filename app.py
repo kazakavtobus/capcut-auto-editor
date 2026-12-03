@@ -1546,8 +1546,10 @@ class MainWindow(QMainWindow):
         from studio_profiles import active_template
         for a,w in self.profile_status.items():
             self.account_titles[a].setText(account_name(SETTINGS,a))
-            try:active_template(a);w.setText('Эталон подключён')
-            except FileNotFoundError:w.setText('Встроенный стиль Factory')
+            if a=='2':w.setText('Glossy Color · динамичный монтаж')
+            else:
+                try:active_template(a);w.setText('Эталон подключён')
+                except FileNotFoundError:w.setText('Встроенный стиль Factory')
         self.update_build_label()
 
     def set_task(self,msg,percent=None):

@@ -79,10 +79,14 @@ def timeline(project):
     if start!=0 or frames!=duration:raise ExportError('Remotion: музыка должна покрывать весь проект.')
     account=str(json.loads((Path(project)/'AutoAssets'/'sources.json').read_text(encoding='utf-8')).get('account',''))
     if account not in CAPTION_FONTS:raise ExportError('Не определён аккаунт для выбора шрифта.')
-    expected,style=CAPTION_FONTS[account]
+    glossy=account=='2' and doc.get('visual_profile')=='glossy-v1'
+    expected,style=CAPTION_FONTS[account] if account=='1' or glossy else (LEGACY_ONEST,'normal')
+    if glossy:
+        for i,v in enumerate(videos):v.update(look='glossy-v1',motion=i%4,lut=False,transition=min(v['transition'],3))
+        for caption in captions:caption.update(look='glossy-v1')
     # Explicit per-account style takes priority over inconsistent CapCut metadata.
     for caption in captions:caption['italic']=style=='italic'
-    return dict(durationFrames=duration,videos=videos,captions=captions,audio=audio,fontName=expected,fontStyle=style,fontWeight=600,account=account)
+    return dict(durationFrames=duration,videos=videos,captions=captions,audio=audio,fontName=expected,fontStyle=style,fontWeight=_font_signature(expected)[2],account=account)
 
 LUT_DIR=APPDATA/'remotion'/'luts'
 CACHE_DIR=APPDATA/'remotion'/'clip-cache'
@@ -134,17 +138,19 @@ def find_lut(settings):
         except OSError:continue
     raise ExportError('Помести Clayton 33.CUBE в '+str(APPDATA/'remotion')+' или укажи путь remotion_lut в настройках.')
 
-CAPTION_FONTS={'1':('InterTight-SemiBoldItalic.ttf','italic'),'2':('Onest-SemiBold.ttf','normal')}
+CAPTION_FONTS={'1':('InterTight-SemiBoldItalic.ttf','italic'),'2':('Verdana-Bold.ttf','normal')}
+LEGACY_ONEST='Onest-SemiBold.ttf'
 FONT_DIR=APPDATA/'remotion'/'fonts'
 
 def _font_signature(name):
-    if name==CAPTION_FONTS['1'][0]:return 'intertight',True
-    if name==CAPTION_FONTS['2'][0]:return 'onest',False
+    if name==CAPTION_FONTS['1'][0]:return 'intertight',True,600
+    if name==LEGACY_ONEST:return 'onest',False,600
+    if name==CAPTION_FONTS['2'][0]:return 'verdana',False,700
     raise ExportError('Неизвестный профиль шрифта: '+str(name))
 
 def _validate_font(path,name,text=''):
     from fontTools.ttLib import TTFont
-    family,italic=_font_signature(name)
+    family,italic,weight=_font_signature(name)
     try:
         with TTFont(str(path),lazy=True) as font:
             names=[''.join(c for c in (font['name'].getDebugName(i) or '').lower() if c.isalnum()) for i in (1,4,6,16)]
@@ -154,8 +160,8 @@ def _validate_font(path,name,text=''):
             if actual_italic!=italic:raise ValueError('неверное курсивное начертание')
             axes={a.axisTag:a for a in font['fvar'].axes} if 'fvar' in font else {}
             if 'wght' in axes:
-                if not axes['wght'].minValue<=600<=axes['wght'].maxValue:raise ValueError('нет веса 600')
-            elif os2.usWeightClass!=600:raise ValueError('нужен SemiBold (600)')
+                if not axes['wght'].minValue<=weight<=axes['wght'].maxValue:raise ValueError(f'нет веса {weight}')
+            elif os2.usWeightClass!=weight:raise ValueError(f'нужен вес {weight}')
             chars=font.getBestCmap() or {}
             missing=sorted({c for c in text if c.isalnum() and ord(c) not in chars})
             if missing:raise ValueError('отсутствуют символы: '+''.join(missing)[:40])
@@ -163,10 +169,11 @@ def _validate_font(path,name,text=''):
     return Path(path)
 
 def _font_candidates(name):
-    family,_=_font_signature(name)
+    family,_,_=_font_signature(name)
     roots=[FONT_DIR,Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts',
            Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'Microsoft'/'Windows'/'Fonts']
     for root in roots:
+        if name=='Verdana-Bold.ttf':yield root/'verdanab.ttf'
         for suffix in ('.ttf','.otf'):
             yield root/(Path(name).stem+suffix)
         try:
@@ -213,7 +220,7 @@ def stage_caption_font(source,expected,public):
     from fontTools.varLib.instancer import instantiateVariableFont
     with TTFont(str(source),recalcTimestamp=False) as font:
         axes={a.axisTag:a.defaultValue for a in font['fvar'].axes} if 'fvar' in font else {}
-        if 'wght' in axes:axes['wght']=600
+        if 'wght' in axes:axes['wght']=_font_signature(expected)[2]
         if axes:instantiateVariableFont(font,axes,inplace=True)
         staged=public/('caption-stage'+source.suffix.lower())
         font.save(str(staged))
@@ -341,10 +348,13 @@ def raster_caption(caption,font,target):
     scratch=Image.new('RGBA',(1,1));draw=ImageDraw.Draw(scratch)
     bbox=draw.multiline_textbbox((0,0),text,font=face,spacing=spacing,align='center')
     bbox=(math.floor(bbox[0]),math.floor(bbox[1]),math.ceil(bbox[2]),math.ceil(bbox[3]))
-    w=max(1,bbox[2]-bbox[0])+10;h=max(1,bbox[3]-bbox[1])+10
+    glossy=caption.get('look')=='glossy-v1'
+    pad_x,pad_y=(28,15) if glossy else (5,5)
+    w=max(1,bbox[2]-bbox[0])+2*pad_x;h=max(1,bbox[3]-bbox[1])+2*pad_y
     image=Image.new('RGBA',(w,h));draw=ImageDraw.Draw(image)
-    pos=(5-bbox[0],5-bbox[1])
-    draw.multiline_text((pos[0]+3,pos[1]+3),text,font=face,fill=(0,0,0,166),spacing=spacing,align='center')
+    pos=(pad_x-bbox[0],pad_y-bbox[1])
+    if glossy:draw.rounded_rectangle((0,0,w-1,h-1),radius=18,fill=(16,22,38,215))
+    else:draw.multiline_text((pos[0]+3,pos[1]+3),text,font=face,fill=(0,0,0,166),spacing=spacing,align='center')
     draw.multiline_text(pos,text,font=face,fill=caption['color'],spacing=spacing,align='center')
     if target is None:return image
     image.save(target);return w,h
@@ -358,7 +368,7 @@ def stage_assets(plan,work,settings,progress=lambda _:None):
     plan['font']=staged.name
     plan['fontFamily']='StudioCaptionExact'+plan['account']+'_'+audit['sha256'][:16]
     plan['fontAudit']=audit
-    message=f"Шрифт аккаунта {plan['account']}: {audit['family']} · {audit['full_name']} · 600 {plan['fontStyle']} · SHA256 {audit['sha256'][:16]}"
+    message=f"Шрифт аккаунта {plan['account']}: {audit['family']} · {audit['full_name']} · {plan['fontWeight']} {plan['fontStyle']} · SHA256 {audit['sha256'][:16]}"
     logging.getLogger('capcut_auto_editor').info('%s · источник %s',message,audit['source'])
     progress(message)
     for i,caption in enumerate(plan['captions']):
@@ -370,16 +380,18 @@ def stage_assets(plan,work,settings,progress=lambda _:None):
         lut_digest=hashlib.sha256((work/'lut.cube').read_bytes()).hexdigest()
     CACHE_DIR.mkdir(parents=True,exist_ok=True)
     seen={}
-    total=len({(v['path'],v['brightness'],v['contrast'],v['lut']) for v in plan['videos']})
+    total=len({(v['path'],v['brightness'],v['contrast'],v['lut'],v.get('look','classic')) for v in plan['videos']})
     for v in plan['videos']:
         source=v.pop('path');bright=v.pop('brightness');contrast=v.pop('contrast');lut=v.pop('lut')
-        key=(source,bright,contrast,lut)
+        look=v.get('look','classic');key=(source,bright,contrast,lut,look)
         if key not in seen:
             progress(f'Remotion: обработка футажа {len(seen)+1}/{total} · цветокоррекция')
             name=f'clip_{len(seen):03d}.mp4'
             filters='scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30'
             if lut:filters+=',lut3d=file=lut.cube'
-            filters+=f',eq=brightness={bright}:contrast={1+contrast},format=yuv420p'
+            filters+=f',eq=brightness={bright}:contrast={1+contrast}'
+            if look=='glossy-v1':filters+= ':saturation=1.22,colorbalance=bs=.045:rs=-.025:bm=.025:rm=-.012,unsharp=5:5:.25:5:5:0'
+            filters+=',format=yuv420p'
             from native_export import file_digest
             cache_key=hashlib.sha256(json.dumps(['v1',file_digest(Path(source)),filters,lut_digest if lut else 'none','libx264','veryfast','18']).encode()).hexdigest()
             cached=CACHE_DIR/(cache_key+'.mp4')

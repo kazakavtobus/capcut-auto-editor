@@ -78,12 +78,12 @@ class MediaLibrary:
             c.close()
     def clips(self):
         with self.connect() as c:
-            rows=[dict(r) for r in c.execute("""SELECT clips.*,sources.name,sources.category,
+            rows=[dict(r) for r in c.execute("""SELECT clips.*,sources.name,sources.category,sources.path AS original_path,
             (SELECT count(*) FROM used WHERE clip_id=clips.id) AS uses,
             (SELECT max(render_id) FROM used WHERE clip_id=clips.id) AS last_use
             FROM clips JOIN sources ON sources.id=clips.source ORDER BY sources.name,idx""")]
         for row in rows:
-            row['path']=str(self.root/row['path']);row['preview']=str(self.root/row['preview'])
+            row['path']=str(self.root/row['path']);row['preview']=str(self.root/row['preview']);row['original_path']=str(self.root/row['original_path'])
         return rows
     def enabled(self,clip_id,value):
         with self.connect() as c:c.execute('UPDATE clips SET enabled=? WHERE id=?',(int(value),clip_id))
@@ -181,10 +181,13 @@ class MediaLibrary:
             if actual!=row['duration_us']:updates.append((max(0,actual),row['id']))
         if updates:
             with self.connect() as c:c.executemany('UPDATE clips SET duration_us=? WHERE id=?',updates)
-    def choose(self,count,distinct_sources=False,song=None):
+    def choose(self,count,distinct_sources=False,song=None,require_original=False):
         """Prefer fresh and rare footage, but never block solely on usage history."""
         if count<=0:raise ValueError('Нет монтажных интервалов.')
         pool=[r for r in self.clips() if r['enabled'] and r['duration_us']>=MIN_FOOTAGE_US and Path(r['path']).is_file()]
+        if require_original:
+            pool=[r for r in pool if Path(r['original_path']).is_file()]
+            if len(pool)<count:raise LibraryShortage(f'Для цветного профиля нужны {count} фрагментов с сохранёнными оригиналами. Доступно {len(pool)}. Импортируй недостающие исходники.')
         if len(pool)<count:
             raise LibraryShortage(f'Нужно минимум {count} разных активных фрагментов от 3 секунд, доступно {len(pool)}.')
         # Dynamic shared history, with soft fallback for small libraries.

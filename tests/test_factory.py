@@ -37,4 +37,36 @@ class FactoryTests(unittest.TestCase):
         self.assertEqual(retime(2,4,'move',10,0,7),(5,7))
         self.assertEqual(retime(2,4,'start',-.97,0,7,(1,),.05),(1,4))
         self.assertEqual(retime(2,4,'end',10,0,7),(2,7))
+    def test_glossy_uses_original_color_and_different_font(self):
+        from studio_pipeline import prepare_cycle_files
+        from studio_media import MediaLibrary,ffmpeg
+        from remotion_export import find_font,stage_caption_font
+        import av
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);lib=MediaLibrary(root/'library')
+            original=root/'color.mp4'
+            ffmpeg(['-f','lavfi','-i','color=c=red:size=180x320:rate=30:duration=5','-c:v','libx264','-pix_fmt','yuv420p',original])
+            self.assertEqual(lib.import_video(original,'Город'),1)
+            row=lib.choose(1,require_original=True)[0]
+            paths=prepare_cycle_files([row],root,color=True)
+            def chroma(path):
+                with av.open(str(path)) as container:
+                    rgb=next(container.decode(video=0)).to_ndarray(format='rgb24').astype('int16')
+                    return abs(rgb[:,:,0]-rgb[:,:,1]).mean()
+            self.assertLess(chroma(row['path']),4)
+            self.assertGreater(chroma(paths[0]),100)
+            audio=root/'song.mp3';audio.write_bytes(b'music')
+            with patch('studio_pipeline.media_info',return_value={'duration':5000000}):
+                project,_=build_factory(audio,paths,root,'glossy',[1800000,3400000,5000000],[(0,1000000,'Тест')],'2',reference_style('2'))
+            (project/'AutoAssets'/'sources.json').write_text(json.dumps({'account':'2'}))
+            plan=timeline(project)
+            self.assertEqual(plan['fontName'],'Verdana-Bold.ttf')
+            self.assertEqual(plan['fontWeight'],700)
+            self.assertTrue(all(not v['lut'] and v['look']=='glossy-v1' for v in plan['videos']))
+            self.assertGreater(plan['captions'][0]['y'],150)
+            font=find_font(plan['fontName'],'Тест')
+            staged,_=stage_caption_font(font,plan['fontName'],root)
+            img=raster_caption(plan['captions'][0],staged,None)
+            self.assertIsNotNone(img.getbbox())
 if __name__=='__main__':unittest.main()
+
