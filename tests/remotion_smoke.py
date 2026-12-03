@@ -34,3 +34,17 @@ assert (v['width'],v['height'],v['avg_frame_rate'])==(1080,1920,'30/1'),v
 assert a['codec_name']=='aac',a
 assert abs(float(info['format']['duration'])-1)<.15,info['format']
 print('Remotion output validated:',output)
+# Render the new profile too, using the same offline engine and synthetic assets.
+for i,video in enumerate(plan['videos']):video.update(look='ember-v1',motion=i,transition=0)
+plan['captions'][0].update(look='ember-v1',enter=7,exit=3)
+manifest.write_text(json.dumps(plan,ensure_ascii=False),encoding='utf-8')
+output=work/'ember.mp4'
+if runtime:
+    run(runtime/'node.exe',runtime/'render.cjs',manifest,public,output,'cpu','',runtime/'browser'/'chrome-headless-shell.exe')
+else:
+    run('node',ROOT/'assets'/'remotion'/'render.cjs',manifest,public,output,'cpu')
+info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(output)]))
+v=next(x for x in info['streams'] if x['codec_type']=='video')
+assert (v['width'],v['height'],v['avg_frame_rate'])==(1080,1920,'30/1'),v
+assert abs(float(info['format']['duration'])-1)<.15,info['format']
+print('Ember animation render validated:',output)

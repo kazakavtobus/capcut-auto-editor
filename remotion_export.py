@@ -79,11 +79,15 @@ def timeline(project):
     if start!=0 or frames!=duration:raise ExportError('Remotion: музыка должна покрывать весь проект.')
     account=str(json.loads((Path(project)/'AutoAssets'/'sources.json').read_text(encoding='utf-8')).get('account',''))
     if account not in CAPTION_FONTS:raise ExportError('Не определён аккаунт для выбора шрифта.')
-    glossy=account=='2' and doc.get('visual_profile')=='glossy-v1'
-    expected,style=CAPTION_FONTS[account] if account=='1' or glossy else (LEGACY_ONEST,'normal')
-    if glossy:
-        for i,v in enumerate(videos):v.update(look='glossy-v1',motion=i%4,lut=False,transition=min(v['transition'],3))
-        for caption in captions:caption.update(look='glossy-v1')
+    look=doc.get('visual_profile')
+    glossy=account=='2' and look=='glossy-v1'
+    ember=account=='2' and look=='ember-v1'
+    expected,style=CAPTION_FONTS[account] if account=='1' or ember else (LEGACY_VERDANA if glossy else LEGACY_ONEST,'normal')
+    if glossy or ember:
+        for i,v in enumerate(videos):v.update(look=look,motion=i%4,lut=False,transition=min(v['transition'],3))
+        for caption in captions:
+            caption.update(look=look)
+            if ember:caption.update(x=0,y=0)
     # Explicit per-account style takes priority over inconsistent CapCut metadata.
     for caption in captions:caption['italic']=style=='italic'
     return dict(durationFrames=duration,videos=videos,captions=captions,audio=audio,fontName=expected,fontStyle=style,fontWeight=_font_signature(expected)[2],account=account)
@@ -138,14 +142,16 @@ def find_lut(settings):
         except OSError:continue
     raise ExportError('Помести Clayton 33.CUBE в '+str(APPDATA/'remotion')+' или укажи путь remotion_lut в настройках.')
 
-CAPTION_FONTS={'1':('InterTight-SemiBoldItalic.ttf','italic'),'2':('Verdana-Bold.ttf','normal')}
+CAPTION_FONTS={'1':('InterTight-SemiBoldItalic.ttf','italic'),'2':('RussoOne-Regular.ttf','normal')}
 LEGACY_ONEST='Onest-SemiBold.ttf'
+LEGACY_VERDANA='Verdana-Bold.ttf'
 FONT_DIR=APPDATA/'remotion'/'fonts'
 
 def _font_signature(name):
     if name==CAPTION_FONTS['1'][0]:return 'intertight',True,600
     if name==LEGACY_ONEST:return 'onest',False,600
-    if name==CAPTION_FONTS['2'][0]:return 'verdana',False,700
+    if name==LEGACY_VERDANA:return 'verdana',False,700
+    if name==CAPTION_FONTS['2'][0]:return 'russoone',False,400
     raise ExportError('Неизвестный профиль шрифта: '+str(name))
 
 def _validate_font(path,name,text=''):
@@ -170,7 +176,7 @@ def _validate_font(path,name,text=''):
 
 def _font_candidates(name):
     family,_,_=_font_signature(name)
-    roots=[FONT_DIR,Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts',
+    roots=[FONT_DIR,ASSETS.parent/'fonts',Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts',
            Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'Microsoft'/'Windows'/'Fonts']
     for root in roots:
         if name=='Verdana-Bold.ttf':yield root/'verdanab.ttf'
@@ -182,7 +188,7 @@ def _font_candidates(name):
         except OSError:pass
     if os.name=='nt':
         import winreg
-        for hive,root in ((winreg.HKEY_LOCAL_MACHINE,roots[1]),(winreg.HKEY_CURRENT_USER,roots[2])):
+        for hive,root in ((winreg.HKEY_LOCAL_MACHINE,roots[2]),(winreg.HKEY_CURRENT_USER,roots[3])):
             try:
                 with winreg.OpenKey(hive,r'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts') as k:
                     for i in range(winreg.QueryInfoKey(k)[1]):
@@ -349,11 +355,13 @@ def raster_caption(caption,font,target):
     bbox=draw.multiline_textbbox((0,0),text,font=face,spacing=spacing,align='center')
     bbox=(math.floor(bbox[0]),math.floor(bbox[1]),math.ceil(bbox[2]),math.ceil(bbox[3]))
     glossy=caption.get('look')=='glossy-v1'
-    pad_x,pad_y=(28,15) if glossy else (5,5)
+    ember=caption.get('look')=='ember-v1'
+    pad_x,pad_y=(28,15) if glossy else (14,14) if ember else (5,5)
     w=max(1,bbox[2]-bbox[0])+2*pad_x;h=max(1,bbox[3]-bbox[1])+2*pad_y
     image=Image.new('RGBA',(w,h));draw=ImageDraw.Draw(image)
     pos=(pad_x-bbox[0],pad_y-bbox[1])
     if glossy:draw.rounded_rectangle((0,0,w-1,h-1),radius=18,fill=(16,22,38,215))
+    elif ember:draw.multiline_text((pos[0]+2,pos[1]+4),text,font=face,fill=(0,0,0,145),spacing=spacing,align='center',stroke_width=1,stroke_fill=(0,0,0,120))
     else:draw.multiline_text((pos[0]+3,pos[1]+3),text,font=face,fill=(0,0,0,166),spacing=spacing,align='center')
     draw.multiline_text(pos,text,font=face,fill=caption['color'],spacing=spacing,align='center')
     if target is None:return image
@@ -391,6 +399,7 @@ def stage_assets(plan,work,settings,progress=lambda _:None):
             if lut:filters+=',lut3d=file=lut.cube'
             filters+=f',eq=brightness={bright}:contrast={1+contrast}'
             if look=='glossy-v1':filters+= ':saturation=1.22,colorbalance=bs=.045:rs=-.025:bm=.025:rm=-.012,unsharp=5:5:.25:5:5:0'
+            if look=='ember-v1':filters+= ':saturation=0'
             filters+=',format=yuv420p'
             from native_export import file_digest
             cache_key=hashlib.sha256(json.dumps(['v1',file_digest(Path(source)),filters,lut_digest if lut else 'none','libx264','veryfast','18']).encode()).hexdigest()

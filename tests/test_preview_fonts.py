@@ -46,6 +46,10 @@ class FontTests(unittest.TestCase):
             self.assertNotEqual(a['sha256'],b['sha256'])
             self.assertEqual(first,again)
             self.assertEqual(a['sha256'],c['sha256'])
+    def test_russo_regular(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'russo.ttf';fixture(p,'Russo One',400,False)
+            self.assertEqual(r._validate_font(p,r.CAPTION_FONTS['2'][0],'АБВ'),p)
     def test_onest_and_missing_cyrillic(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/'onest.ttf';fixture(p,'Onest',600,False)

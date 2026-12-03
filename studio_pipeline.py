@@ -65,10 +65,10 @@ def reference_style(account):
     """Read the saved legacy style only as local data; no editor installation required."""
     account=str(account)
     if account=='2':
-        return {'look':'glossy-v1','reference':[1800000,3400000,5500000,6900000,8900000,10500000,12700000,14300000,16500000,18400000,20200000,22500000],
-                'font':'Verdana-Bold.ttf','font_size':17,'color':'#fff4d6','transform':{'x':0,'y':-.23},
+        return {'look':'ember-v1','reference':[1800000,3400000,5500000,6900000,8900000,10500000,12700000,14300000,16500000,18400000,20200000,22500000],
+                'font':'RussoOne-Regular.ttf','font_size':15,'color':'#ffffff','transform':{'x':0,'y':0},
                 'effects':[{'type':'brightness','value':-.015},{'type':'contrast','value':.10}],
-                'transition':100000,'animations':[{'type':'in','duration':100000},{'type':'out','duration':0}]}
+                'transition':100000,'animations':[{'type':'in','duration':230000},{'type':'out','duration':100000}]}
     base={'reference':[4266666,8016666,11316666,14600000,17216666,19383333,21500000,22550000] if account=='1' else [4266666,8016666,10000000],
           'font':'InterTight-SemiBoldItalic.ttf' if account=='1' else 'Onest-SemiBold.ttf',
           'font_size':15,'color':'#ffffff','transform':{'x':0,'y':0},
@@ -149,7 +149,7 @@ def render_batch(audio,settings,counts,progress=None,library=None):
     track_hash=song_hash(audio)
     plans={}
     for account,style in styles.items():
-        if style.get('look')=='glossy-v1':
+        if style.get('look') in ('glossy-v1','ember-v1'):
             # Independent tempo: cuts near beats, roughly 1.4–2.2 seconds.
             bounds=[];pos=0;pattern=(1800000,1600000,2100000,1400000,2000000,1600000,2200000)
             while duration-pos>2400000:

@@ -8,12 +8,14 @@ const VideoLayer=({item,previousTransition})=>{
   const outgoing=item.transition?Math.ceil(item.transition/2):0;
   const blur=12*Math.max(incoming?1-clip(frame/incoming):0,outgoing?clip((frame-item.frames+outgoing)/outgoing):0);
   const glossy=item.look==='glossy-v1';
+  const ember=item.look==='ember-v1';
+  const dynamic=glossy||ember;
   const t=clip(frame/Math.max(1,item.frames-1));
-  const zoom=glossy?(item.motion===1?1.13-.075*t:1.055+.075*t):(blur?1.035:1);
-  const pan=glossy?(item.motion===2?(t-.5)*36:item.motion===3?(.5-t)*36:0):0;
+  const zoom=dynamic?(item.motion===1?1.13-.075*t:1.055+.075*t):(blur?1.035:1);
+  const pan=dynamic?(item.motion===2?(t-.5)*36:item.motion===3?(.5-t)*36:0):0;
   return <AbsoluteFill style={{overflow:'hidden',backgroundColor:'#000'}}>
     <OffthreadVideo src={staticFile(item.file)} muted trimBefore={item.sourceFrame}
-      style={{width:'100%',height:'100%',objectFit:'cover',filter:glossy?'none':'blur('+blur+'px)',transform:'translateX('+pan+'px) scale('+zoom+') scaleX('+(item.flip?-1:1)+')'}} />
+      style={{width:'100%',height:'100%',objectFit:'cover',filter:dynamic?'none':'blur('+blur+'px)',transform:'translateX('+pan+'px) scale('+zoom+') scaleX('+(item.flip?-1:1)+')'}} />
   </AbsoluteFill>;
 };
 const Caption=({item,fontFamily,fontStyle,fontWeight})=>{
@@ -22,12 +24,31 @@ const Caption=({item,fontFamily,fontStyle,fontWeight})=>{
   const scale=item.enter?interpolate(f,[0,enter],[0.82,1],{extrapolateLeft:'clamp',extrapolateRight:'clamp'}):1;
   const opacity=item.exit?clip((item.frames-f)/exit):1;
   const glossy=item.look==='glossy-v1';
-  const movement=glossy?('translateY('+ (item.enter?18*(1-clip(f/enter)):0) +'px)'):'scale('+scale+')';
+  const ember=item.look==='ember-v1';
+  const t=item.enter?clip(f/Math.min(7,enter)):1;
+  const ease=1-Math.pow(1-t,3);
+  const reveal=ember?{opacity:opacity*clip(t*2.7),filter:'blur('+ (6*Math.pow(1-t,2)) +'px)',clipPath:'inset('+ (48*(1-ease)) +'% -24px '+(48*(1-ease))+'% -24px)',transform:'translateY('+ (24*(1-ease)) +'px) scaleY('+(.88+.12*ease)+')'}:{opacity,transform:glossy?('translateY('+ (item.enter?18*(1-clip(f/enter)):0) +'px)'):'scale('+scale+')'};
+
   return <AbsoluteFill style={{display:'flex',alignItems:'center',justifyContent:'center',pointerEvents:'none'}}>
-    {item.image?<Img src={staticFile(item.image)} style={{position:'relative',left:item.x,top:item.y,width:item.imageWidth,height:item.imageHeight,opacity,transform:movement}}/>:<div style={{position:'relative',left:item.x,top:item.y,maxWidth:'82%',whiteSpace:'pre-wrap',overflowWrap:'break-word',
+    {item.image?<Img src={staticFile(item.image)} style={{position:'relative',left:item.x,top:item.y,width:item.imageWidth,height:item.imageHeight,...reveal}}/>:<div style={{position:'relative',left:item.x,top:item.y,maxWidth:'82%',whiteSpace:'pre-wrap',overflowWrap:'break-word',
       textAlign:'center',fontFamily,fontStyle,fontWeight,fontSynthesis:'none',fontSize:item.fontSize,lineHeight:1.12,color:item.color,
-      textShadow:'3px 3px 0 rgba(0,0,0,0.65)',opacity,transform:'scale('+scale+')'}}>{item.text}</div>}
+      textShadow:'3px 3px 0 rgba(0,0,0,0.65)',...reveal}}>{item.text}</div>}
   </AbsoluteFill>;
+};
+// Slow, deterministic warm haze, independent of captions and anchored to the portrait edges.
+const EmberHaze=({videos})=>{
+  const f=useCurrentFrame();
+  const current=videos.find(v=>v.start<=f&&f<v.start+v.frames);
+  const age=current?f-current.start:60;
+  const pulse=.5+.5*Math.sin(f/37);
+  const drift=.5+.5*Math.sin(f/61+1.4);
+  const cutGlow=age<7 ? .07*Math.sin(Math.PI*age/7) : 0;
+  const top=.24+.14*pulse+cutGlow;
+  const bottom=.27+.15*drift+cutGlow;
+  return <AbsoluteFill style={{pointerEvents:'none',background:
+    'radial-gradient(ellipse 120% 42% at '+(35+30*drift)+'% -5%, rgba(128,74,45,'+top+'), transparent 100%),'+
+    'radial-gradient(ellipse 130% 44% at '+(65-30*pulse)+'% 105%, rgba(111,62,35,'+bottom+'), transparent 100%),'+
+    'linear-gradient(180deg, rgba(91,51,30,.12), transparent 35%, transparent 65%, rgba(91,51,30,.13))'}}/>;
 };
 // Compare actual Cyrillic pixels against an intentionally missing family.
 const verifyRenderedFont=(family,style,weight)=>{
@@ -67,6 +88,7 @@ const Movie=({videos,captions,audio,font,fontFamily='StudioCaptionExact',fontSty
   },[font,fontFamily,fontStyle,fontWeight,handle]);
   return <AbsoluteFill style={{backgroundColor:'#000'}}>
     {videos.map((v,i)=><Sequence key={i} from={v.start} durationInFrames={v.frames}><VideoLayer item={v} previousTransition={i?videos[i-1].transition:0}/></Sequence>)}
+    {videos.some(v=>v.look==='ember-v1')&&<EmberHaze videos={videos}/>}
     {captions.map((c,i)=><Sequence key={i} from={c.start} durationInFrames={c.frames}><Caption item={c} fontFamily={fontFamily} fontStyle={fontStyle} fontWeight={fontWeight}/></Sequence>)}
     <Sequence from={audio.start} durationInFrames={audio.frames}><Audio src={staticFile(audio.file)} trimBefore={audio.sourceFrame} volume={audio.volume}/></Sequence>
   </AbsoluteFill>;

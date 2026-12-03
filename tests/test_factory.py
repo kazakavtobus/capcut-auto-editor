@@ -37,7 +37,7 @@ class FactoryTests(unittest.TestCase):
         self.assertEqual(retime(2,4,'move',10,0,7),(5,7))
         self.assertEqual(retime(2,4,'start',-.97,0,7,(1,),.05),(1,4))
         self.assertEqual(retime(2,4,'end',10,0,7),(2,7))
-    def test_glossy_uses_original_color_and_different_font(self):
+    def test_ember_uses_mono_footage_centered_russo_without_backplate(self):
         from studio_pipeline import prepare_cycle_files
         from studio_media import MediaLibrary,ffmpeg
         from remotion_export import find_font,stage_caption_font
@@ -48,25 +48,27 @@ class FactoryTests(unittest.TestCase):
             ffmpeg(['-f','lavfi','-i','color=c=red:size=180x320:rate=30:duration=5','-c:v','libx264','-pix_fmt','yuv420p',original])
             self.assertEqual(lib.import_video(original,'Город'),1)
             row=lib.choose(1,require_original=True)[0]
-            paths=prepare_cycle_files([row],root,color=True)
+            paths=prepare_cycle_files([row],root,color=False)
             def chroma(path):
                 with av.open(str(path)) as container:
                     rgb=next(container.decode(video=0)).to_ndarray(format='rgb24').astype('int16')
                     return abs(rgb[:,:,0]-rgb[:,:,1]).mean()
             self.assertLess(chroma(row['path']),4)
-            self.assertGreater(chroma(paths[0]),100)
+            self.assertLess(chroma(paths[0]),4)
             audio=root/'song.mp3';audio.write_bytes(b'music')
             with patch('studio_pipeline.media_info',return_value={'duration':5000000}):
-                project,_=build_factory(audio,paths,root,'glossy',[1800000,3400000,5000000],[(0,1000000,'Тест')],'2',reference_style('2'))
+                project,_=build_factory(audio,paths,root,'ember',[1800000,3400000,5000000],[(0,1000000,'Тест')],'2',reference_style('2'))
             (project/'AutoAssets'/'sources.json').write_text(json.dumps({'account':'2'}))
             plan=timeline(project)
-            self.assertEqual(plan['fontName'],'Verdana-Bold.ttf')
-            self.assertEqual(plan['fontWeight'],700)
-            self.assertTrue(all(not v['lut'] and v['look']=='glossy-v1' for v in plan['videos']))
-            self.assertGreater(plan['captions'][0]['y'],150)
+            self.assertEqual(plan['fontName'],'RussoOne-Regular.ttf')
+            self.assertEqual(plan['fontWeight'],400)
+            self.assertTrue(all(not v['lut'] and v['look']=='ember-v1' for v in plan['videos']))
+            self.assertEqual((plan['captions'][0]['x'],plan['captions'][0]['y']),(0,0))
             font=find_font(plan['fontName'],'Тест')
             staged,_=stage_caption_font(font,plan['fontName'],root)
             img=raster_caption(plan['captions'][0],staged,None)
             self.assertIsNotNone(img.getbbox())
+            self.assertEqual(img.getpixel((0,0))[3],0)
+            self.assertEqual(img.getpixel((img.width-1,img.height-1))[3],0)
 if __name__=='__main__':unittest.main()
 

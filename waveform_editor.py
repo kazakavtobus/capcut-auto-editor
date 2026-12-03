@@ -184,6 +184,12 @@ class PhrasePreview(QLabel):
                 root=Path(self._tmp.name);self._fonts[account]=(stage_caption_font(font,name,root)[0],reference_style(account))
             font,style=self._fonts[account]
             canvas=Image.new('RGBA',(1080,1920),'#17191e')
+            if style.get('look')=='ember-v1':
+                from PIL import ImageDraw
+                draw=ImageDraw.Draw(canvas)
+                for y in range(1920):
+                    strength=max(0,1-min(y,1919-y)/640)*.31
+                    draw.line((0,y,1080,y),fill=tuple(round(a+(b-a)*strength) for a,b in zip((23,25,30),(118,67,40)))+(255,))
             if text.strip():
                 image=raster_caption({'fontSize':float(style['font_size'])*4.6,'text':text,'color':style['color'],'look':style.get('look','classic')},font,None)
                 transform=style['transform'];x=round((1080-image.width)/2+float(transform.get('x',0))*540);y=round((1920-image.height)/2-float(transform.get('y',0))*960)

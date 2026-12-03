@@ -1546,7 +1546,7 @@ class MainWindow(QMainWindow):
         from studio_profiles import active_template
         for a,w in self.profile_status.items():
             self.account_titles[a].setText(account_name(SETTINGS,a))
-            if a=='2':w.setText('Glossy Color · динамичный монтаж')
+            if a=='2':w.setText('Ember Noir · ЧБ, дымка и динамичный монтаж')
             else:
                 try:active_template(a);w.setText('Эталон подключён')
                 except FileNotFoundError:w.setText('Встроенный стиль Factory')
