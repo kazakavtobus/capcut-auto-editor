@@ -76,43 +76,87 @@ const SnowLayer=({seed=123,near=false})=>{
     </svg>
   </AbsoluteFill>;
 };
+// One camera tracks a continuous conversation, not separate entrance animations.
+const frozenCamera=(f,captions)=>{
+  if(!captions.length)return 0;
+  let index=0;
+  while(index+1<captions.length&&f>=captions[index+1].start)index++;
+  const next=captions[index+1];
+  if(!next)return index+Math.min(.10,Math.max(0,f-captions[index].start)*.0015);
+  const gap=Math.max(1,next.start-captions[index].start);
+  const window=Math.min(11,Math.max(3,Math.round(gap*.34)));
+  const begin=next.start-window;
+  const drift=.10*clip((f-captions[index].start)/Math.max(1,gap-window));
+  const p=clip((f-begin)/window);
+  const ease=p*p*(3-2*p);
+  return index+drift+(.90)*ease;
+};
+const frozenState=(f,captions)=>{
+  const camera=frozenCamera(f,captions);
+  const velocity=Math.abs(frozenCamera(f+.5,captions)-frozenCamera(f-.5,captions));
+  return {camera,velocity,burst:clip(velocity*7)};
+};
+const FrozenBackground=({videos,captions})=>{
+  const f=useCurrentFrame();
+  const {camera,burst}=frozenState(f,captions);
+  const sway=Math.sin(camera*1.9);
+  return <AbsoluteFill style={{overflow:'hidden'}}>
+    <AbsoluteFill style={{transform:'translate('+ (sway*10)+'px,'+(-16*Math.sin(camera*2)-34*burst)+'px) scale('+(1.065+.04*burst)+')',
+      filter:'blur('+(burst*4.5)+'px) brightness('+(1+.15*burst)+')'}}>
+      {videos.map((v,i)=><Sequence key={i} from={v.start} durationInFrames={v.frames}><VideoLayer item={v} previousTransition={i?videos[i-1].transition:0}/></Sequence>)}
+    </AbsoluteFill>
+  </AbsoluteFill>;
+};
 const FrozenMessages=({captions,fontFamily,fontWeight})=>{
   const f=useCurrentFrame();
-  return <AbsoluteFill style={{pointerEvents:'none',perspective:1500,overflow:'hidden'}}>
+  const {camera,burst}=frozenState(f,captions);
+  const position=(i,at)=>{
+    const rel=i-frozenCamera(at,captions);
+    const blue=i%2===1;
+    const depth=Math.abs(rel);
+    return {rel,x:(blue?780:300)+Math.sin(at*.012+i*1.7)*12+(blue?1:-1)*Math.min(1.7,depth)*23,
+      y:1120+rel*585+Math.sin(at*.022+i)*9,
+      scale:(1-.22*Math.min(1.7,depth))*(1+.035*Math.sin(at*.018+i)),
+      angle:(blue?5:-7)+Math.sin(at*.012+i)*1.8};
+  };
+  return <AbsoluteFill style={{pointerEvents:'none',overflow:'hidden',perspective:1600}}>
     {captions.map((c,i)=>{
-      const age=f-c.start;
-      const tail=Math.min(24,Math.max(9,Math.round(c.frames*.3)));
-      if(age<0||age>=c.frames+tail)return null;
-      const progress=clip(age/Math.max(1,c.frames));
-      const settle=1-Math.pow(1-clip(age/7),3);
-      const leave=clip((age-c.frames)/tail);
-      const active=age<c.frames;
-      const blue=i%2===0;
-      const w=c.imageWidth||640,h=c.imageHeight||100;
-      const opacity=clip((age+1)/5)*(1-leave)*(active?1:.72);
-      const x=(blue?620:460)+Math.sin(f*.018+i)*24;
-      const y=1190-400*progress-390*leave+38*(1-settle);
-      const scale=(.78+.22*settle)*(1-.18*progress-.22*leave);
-      const rotation=(blue?-7:7)+Math.sin(age*.025+i)*2;
-      const bubble={position:'relative',display:'flex',alignItems:'center',justifyContent:'center',padding:'18px 34px',
-        background:blue?'linear-gradient(145deg,#65b0ff 0%,#297bea 36%,#1553ad 100%)':'linear-gradient(145deg,#666970,#3c4047 55%,#2c3037)',
-        border:'1.5px solid '+(blue?'rgba(181,222,255,.52)':'rgba(220,230,245,.25)'),borderRadius:42,
-        boxShadow:blue?'0 12px 40px rgba(25,112,239,.40), inset 0 2px 6px rgba(255,255,255,.18)':'0 12px 32px rgba(0,0,0,.50), inset 0 2px 6px rgba(255,255,255,.10)'};
-      const content=c.image?<Img src={staticFile(c.image)} style={{width:w,height:h,display:'block'}}/>:<div style={{fontFamily,fontWeight,fontSize:c.fontSize,color:'#fff',whiteSpace:'pre-wrap',textAlign:'center'}}>{c.text}</div>;
-      return <div key={i} style={{position:'absolute',left:x,top:y,zIndex:active?10:1,opacity,filter:'blur('+ (3.2*(1-settle)+leave*6) +'px)',
-        transform:'translate(-50%,-50%) scale('+scale+') rotateZ('+rotation+'deg) rotateY('+(blue?-12:12)+'deg)',transformStyle:'preserve-3d'}}>
-        <div style={{...bubble,marginBottom:0}}>
-          {content}
-          <div style={{position:'absolute',width:24,height:24,bottom:3,[blue?'right':'left']: -7,borderRadius:'5px 5px 12px 5px',background:blue?'#1a60c0':'#34383f',transform:'rotate(32deg)',zIndex:-1}}/>
-        </div>
-        <div style={{position:'absolute',left:0,right:0,top:'100%',marginTop:16,transform:'scaleY(-.56)',transformOrigin:'top',opacity:.20*(1-leave),filter:'blur(8px)',maskImage:'linear-gradient(to top,black,transparent)'}}>
-          <div style={bubble}>{content}</div>
-        </div>
+      if(f<c.start-11)return null;
+      const pos=position(i,f);
+      const depth=Math.abs(pos.rel);
+      if(depth>1.85)return null;
+      const blue=i%2===1;
+      const focus=clip(1-depth*1.08);
+      const opacity=clip((1.85-depth)*1.7)*(.36+.64*focus);
+      const w=c.imageWidth||420,h=c.imageHeight||70;
+      const fit=Math.min(1,370/w);
+      const bubble={position:'relative',display:'flex',alignItems:'center',justifyContent:'center',padding:'12px 23px',
+        background:blue?'linear-gradient(155deg,#529aff,#2e7ce7 48%,#2264c2)':'linear-gradient(145deg,#55565b,#404247 62%,#383a3f)',
+        border:'1px solid '+(blue?'rgba(181,222,255,.35)':'rgba(220,230,245,.16)'),borderRadius:30,
+        boxShadow:blue?'0 4px 19px rgba(48,132,255,.30), inset 0 1px 3px rgba(255,255,255,.16)':'0 5px 16px rgba(0,0,0,.40)'};
+      const content=c.image?<Img src={staticFile(c.image)} style={{width:w*fit,height:h*fit,display:'block'}}/>:<div style={{fontFamily,fontWeight,fontSize:Math.min(44,c.fontSize),maxWidth:370,color:'#fff',whiteSpace:'pre-wrap',textAlign:'center'}}>{c.text}</div>;
+      const shape=<div style={bubble}>{content}<svg width="25" height="27" viewBox="0 0 25 27" style={{position:'absolute',bottom:-1,[blue?'right':'left']:-10,transform:blue?'none':'scaleX(-1)',overflow:'visible',pointerEvents:'none'}} aria-hidden="true"><path d="M1 0 C8 3 12 10 13 16 C14 21 17 24 24 26 C13 27 5 24 1 19 Z" fill={blue?'#2264c2':'#383a3f'}/></svg></div>;
+      const transform=p=>'translate(-50%,-50%) scale('+p.scale+') rotateZ('+p.angle+'deg) rotateY('+(blue?-8:8)+'deg)';
+      const layer=(p,alpha,blur,key,reflection=false)=><div key={key} style={{position:'absolute',left:p.x,top:p.y,zIndex:reflection?0:Math.round(20-depth*5),opacity:alpha,
+        filter:'blur('+blur+'px)',transform:transform(p)}}>
+        {shape}
+        {reflection&&<div style={{position:'absolute',left:0,right:0,top:'100%',marginTop:46,transform:'scaleY(.62) skewX(-5deg)',transformOrigin:'top',opacity:blue?.40:.22,filter:'blur(8px)',maskImage:'linear-gradient(black,transparent 90%)'}}>{shape}</div>}
       </div>;
+      return <React.Fragment key={i}>
+        {burst>.08&&[.35,.8,1.3].map((dt,k)=>layer(position(i,f-dt),opacity*burst*(.16-k*.036),4+burst*8,'trail'+k))}
+        {layer(pos,opacity,depth*5.2+burst*8,'main',true)}
+      </React.Fragment>;
     })}
   </AbsoluteFill>;
 };
-const FrozenAtmosphere=()=> <AbsoluteFill style={{pointerEvents:'none',background:'radial-gradient(ellipse at 50% 45%,transparent 15%,rgba(5,9,20,.48) 100%),linear-gradient(180deg,rgba(49,75,110,.18),transparent 46%,rgba(15,26,47,.32))'}}/>;
+const FrozenAtmosphere=({captions})=>{
+  const f=useCurrentFrame();
+  const {burst}=frozenState(f,captions);
+  const shimmer=.013*(.5+.5*Math.sin(f*.31))+.009*(.5+.5*Math.sin(f*.71));
+  return <AbsoluteFill style={{pointerEvents:'none',background:'radial-gradient(ellipse at 50% 45%,transparent 18%,rgba(5,9,20,.48) 100%),linear-gradient(180deg,rgba(49,75,110,.12),transparent 46%,rgba(15,26,47,.26))'}}>
+    <AbsoluteFill style={{background:'rgba(214,228,249,'+(shimmer+.095*burst)+')',mixBlendMode:'screen'}}/>
+  </AbsoluteFill>;
+};
 // Compare actual Cyrillic pixels against an intentionally missing family.
 const verifyRenderedFont=(family,style,weight)=>{
   const canvas=document.createElement('canvas');
@@ -150,9 +194,9 @@ const Movie=({videos,captions,audio,font,fontFamily='StudioCaptionExact',fontSty
     load().catch(e=>cancelRender(e));
   },[font,fontFamily,fontStyle,fontWeight,handle]);
   return <AbsoluteFill style={{backgroundColor:'#000'}}>
-    {videos.map((v,i)=><Sequence key={i} from={v.start} durationInFrames={v.frames}><VideoLayer item={v} previousTransition={i?videos[i-1].transition:0}/></Sequence>)}
+    {videos.some(v=>v.look==='frozen-v1')?<FrozenBackground videos={videos} captions={captions}/>:videos.map((v,i)=><Sequence key={i} from={v.start} durationInFrames={v.frames}><VideoLayer item={v} previousTransition={i?videos[i-1].transition:0}/></Sequence>)}
     {videos.some(v=>v.look==='ember-v1')&&<EmberHaze videos={videos}/>}
-    {videos.some(v=>v.look==='frozen-v1')?<><FrozenAtmosphere/><SnowLayer seed={sceneSeed}/><FrozenMessages captions={captions} fontFamily={fontFamily} fontWeight={fontWeight}/><SnowLayer seed={sceneSeed} near/></>:captions.map((c,i)=><Sequence key={i} from={c.start} durationInFrames={c.frames}><Caption item={c} fontFamily={fontFamily} fontStyle={fontStyle} fontWeight={fontWeight}/></Sequence>)}
+    {videos.some(v=>v.look==='frozen-v1')?<><FrozenAtmosphere captions={captions}/><SnowLayer seed={sceneSeed}/><FrozenMessages captions={captions} fontFamily={fontFamily} fontWeight={fontWeight}/><SnowLayer seed={sceneSeed} near/></>:captions.map((c,i)=><Sequence key={i} from={c.start} durationInFrames={c.frames}><Caption item={c} fontFamily={fontFamily} fontStyle={fontStyle} fontWeight={fontWeight}/></Sequence>)}
     <Sequence from={audio.start} durationInFrames={audio.frames}><Audio src={staticFile(audio.file)} trimBefore={audio.sourceFrame} volume={audio.volume}/></Sequence>
   </AbsoluteFill>;
 };

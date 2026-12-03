@@ -89,6 +89,7 @@ def timeline(project):
         for caption in captions:
             caption.update(look=look)
             if ember or frozen:caption.update(x=0,y=0)
+            if frozen:caption.update(fontSize=46.0)
     # Explicit per-account style takes priority over inconsistent CapCut metadata.
     for caption in captions:caption['italic']=style=='italic'
     return dict(durationFrames=duration,videos=videos,captions=captions,audio=audio,fontName=expected,fontStyle=style,fontWeight=_font_signature(expected)[2],account=account,sceneSeed=int(hashlib.sha256(str(doc.get('id',project)).encode()).hexdigest()[:8],16))
@@ -404,6 +405,8 @@ def stage_assets(plan,work,settings,progress=lambda _:None):
             filters+=f',eq=brightness={bright}:contrast={1+contrast}'
             if look=='glossy-v1':filters+= ':saturation=1.22,colorbalance=bs=.045:rs=-.025:bm=.025:rm=-.012,unsharp=5:5:.25:5:5:0'
             if look in ('ember-v1','frozen-v1'):filters+= ':saturation=0'
+            # Preserve the five-second clip budget while varying the actual source playback speed.
+            if look=='frozen-v1':filters+=",setpts=PTS-STARTPTS,setpts='PTS+0.38/TB*sin(2*PI*T/5)',fps=30,tpad=stop_mode=clone:stop_duration=0.15,trim=duration=5"
             filters+=',format=yuv420p'
             from native_export import file_digest
             cache_key=hashlib.sha256(json.dumps(['v1',file_digest(Path(source)),filters,lut_digest if lut else 'none','libx264','veryfast','18']).encode()).hexdigest()
@@ -461,5 +464,7 @@ def render_batch_background(projects,settings,progress=None):
     except Exception as exc:return {'rows':[],'error':str(exc),'remaining':list(map(str,projects))}
     def exporter(project,config):
         def start(p,folder):render_to_folder(p,folder,config,node,progress or (lambda _:None))
-        return export_one(project,config,start=start,engine='remotion-factory-raster-v1')
+        doc=json.loads((Path(project)/'draft_content.json').read_text(encoding='utf-8-sig'))
+        engine='remotion-frozen-motion-v2' if doc.get('visual_profile')=='frozen-v1' else 'remotion-factory-raster-v1'
+        return export_one(project,config,start=start,engine=engine)
     return export_batch(projects,settings,progress,exporter=exporter,close=lambda *a,**kw:None)

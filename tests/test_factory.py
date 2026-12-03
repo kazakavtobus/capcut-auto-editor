@@ -82,6 +82,7 @@ class FactoryTests(unittest.TestCase):
             self.assertEqual(plan['account'],'3')
             self.assertEqual(plan['fontName'],'SegoeUI-Semibold.ttf')
             self.assertEqual(plan['fontWeight'],600)
+            self.assertEqual(plan['captions'][0]['fontSize'],46.0)
             self.assertTrue(all(v['look']=='frozen-v1' and not v['lut'] for v in plan['videos']))
             self.assertEqual(len(plan['captions']),2)
             self.assertEqual(plan['sceneSeed'],timeline(project)['sceneSeed'])

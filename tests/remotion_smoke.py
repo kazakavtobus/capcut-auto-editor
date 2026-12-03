@@ -64,3 +64,9 @@ v=next(x for x in info['streams'] if x['codec_type']=='video')
 assert (v['width'],v['height'],v['avg_frame_rate'])==(1080,1920,'30/1'),v
 assert abs(float(info['format']['duration'])-1)<.15,info['format']
 print('Frozen Memories animation render validated:',output)
+# Check decoded frames: a real scene motion and snow render must change across the cut.
+import av
+with av.open(str(output)) as container:
+    decoded=[frame.to_ndarray(format='rgb24') for frame in container.decode(video=0) if frame.pts is not None]
+assert len(decoded)>=28
+assert (decoded[8]!=decoded[15]).any(), 'Frozen scene must advance across the phrase change'

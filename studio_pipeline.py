@@ -66,7 +66,7 @@ def reference_style(account):
     account=str(account)
     if account=='3':
         return {'look':'frozen-v1','reference':[3200000,6800000,10200000,13800000,17500000,21100000,24500000],
-                'font':'SegoeUI-Semibold.ttf','font_size':12,'color':'#ffffff','transform':{'x':0,'y':0},
+                'font':'SegoeUI-Semibold.ttf','font_size':10,'color':'#ffffff','transform':{'x':0,'y':0},
                 'effects':[{'type':'brightness','value':-.07},{'type':'contrast','value':.12}],
                 'transition':133333,'animations':[{'type':'in','duration':230000},{'type':'out','duration':160000}]}
     if account=='2':
