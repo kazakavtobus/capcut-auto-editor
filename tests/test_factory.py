@@ -70,5 +70,25 @@ class FactoryTests(unittest.TestCase):
             self.assertIsNotNone(img.getbbox())
             self.assertEqual(img.getpixel((0,0))[3],0)
             self.assertEqual(img.getpixel((img.width-1,img.height-1))[3],0)
+    def test_frozen_profile_and_exact_font(self):
+        from remotion_export import find_font,stage_caption_font
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);audio=root/'song.mp3';audio.write_bytes(b'music')
+            source=root/'v.mp4';source.write_bytes(b'video')
+            with patch('studio_pipeline.media_info',return_value={'duration':5000000}):
+                project,_=build_factory(audio,[source],root,'frozen',[2500000,5000000],[(0,2000000,'Первая фраза'),(2000000,5000000,'Вторая фраза')],'3',reference_style('3'))
+            (project/'AutoAssets'/'sources.json').write_text(json.dumps({'account':'3'}))
+            plan=timeline(project)
+            self.assertEqual(plan['account'],'3')
+            self.assertEqual(plan['fontName'],'SegoeUI-Semibold.ttf')
+            self.assertEqual(plan['fontWeight'],600)
+            self.assertTrue(all(v['look']=='frozen-v1' and not v['lut'] for v in plan['videos']))
+            self.assertEqual(len(plan['captions']),2)
+            self.assertEqual(plan['sceneSeed'],timeline(project)['sceneSeed'])
+            font=find_font(plan['fontName'],'Первая фраза')
+            staged,_=stage_caption_font(font,plan['fontName'],root)
+            img=raster_caption(plan['captions'][0],staged,None)
+            self.assertIsNotNone(img.getbbox())
+            self.assertEqual(img.getpixel((0,0))[3],0)
 if __name__=='__main__':unittest.main()
 

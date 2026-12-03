@@ -12,7 +12,7 @@ def manual_metadata(path,settings):
     """Infer account only from an unambiguous, recognized filename prefix."""
     stem=unicodedata.normalize('NFC',Path(path).stem).strip()
     aliases={}
-    for a in ('1','2'):
+    for a in ('1','2','3'):
         values=[account_name(settings,a), 'Аккаунт '+a]
         if a=='1':values.append('Unison Muz')
         for value in values:

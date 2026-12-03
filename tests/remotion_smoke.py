@@ -48,3 +48,19 @@ v=next(x for x in info['streams'] if x['codec_type']=='video')
 assert (v['width'],v['height'],v['avg_frame_rate'])==(1080,1920,'30/1'),v
 assert abs(float(info['format']['duration'])-1)<.15,info['format']
 print('Ember animation render validated:',output)
+
+# Exercise overlapping outgoing bubbles, snow, and reflections in the packaged renderer.
+for i,video in enumerate(plan['videos']):video.update(look='frozen-v1',motion=i,transition=0)
+plan['captions']=[dict(plan['captions'][0],start=0,frames=15,look='frozen-v1'),dict(plan['captions'][0],start=15,frames=15,look='frozen-v1')]
+plan['sceneSeed']=471
+manifest.write_text(json.dumps(plan,ensure_ascii=False),encoding='utf-8')
+output=work/'frozen.mp4'
+if runtime:
+    run(runtime/'node.exe',runtime/'render.cjs',manifest,public,output,'cpu','',runtime/'browser'/'chrome-headless-shell.exe')
+else:
+    run('node',ROOT/'assets'/'remotion'/'render.cjs',manifest,public,output,'cpu')
+info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(output)]))
+v=next(x for x in info['streams'] if x['codec_type']=='video')
+assert (v['width'],v['height'],v['avg_frame_rate'])==(1080,1920,'30/1'),v
+assert abs(float(info['format']['duration'])-1)<.15,info['format']
+print('Frozen Memories animation render validated:',output)

@@ -64,6 +64,11 @@ def factory_project_root(settings):
 def reference_style(account):
     """Read the saved legacy style only as local data; no editor installation required."""
     account=str(account)
+    if account=='3':
+        return {'look':'frozen-v1','reference':[3200000,6800000,10200000,13800000,17500000,21100000,24500000],
+                'font':'SegoeUI-Semibold.ttf','font_size':12,'color':'#ffffff','transform':{'x':0,'y':0},
+                'effects':[{'type':'brightness','value':-.07},{'type':'contrast','value':.12}],
+                'transition':133333,'animations':[{'type':'in','duration':230000},{'type':'out','duration':160000}]}
     if account=='2':
         return {'look':'ember-v1','reference':[1800000,3400000,5500000,6900000,8900000,10500000,12700000,14300000,16500000,18400000,20200000,22500000],
                 'font':'RussoOne-Regular.ttf','font_size':15,'color':'#ffffff','transform':{'x':0,'y':0},

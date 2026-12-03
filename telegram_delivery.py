@@ -37,11 +37,11 @@ def song_title(song):
     return ' '.join(str(song).replace('_',' ').split())[:180] or 'Без названия'
 
 def caption(settings,account,song,digest,path=None,exported_at=None,batch=None):
-    if account not in ('1','2'):raise TelegramError('Неизвестный аккаунт.')
+    if account not in ('1','2','3'):raise TelegramError('Неизвестный аккаунт.')
     name=account_name(settings,account);original=' '.join(str(song).split())[:180] or 'Без названия'
     tags=list(dict.fromkeys(['#'+tag(name),'#account'+account,'#Песня_'+tag(original),'#Ролик_'+digest[:12]]))
     date=datetime.fromtimestamp(exported_at if exported_at is not None else datetime.now().timestamp()).strftime('%d.%m.%Y · %H:%M')
-    lines=[('🔵' if account=='1' else '🟣')+' '+name+' · Ролик №'+clip_number(path),'🎵 '+song_title(song),'📅 '+date]
+    lines=[{'1':'🔵','2':'🟣','3':'❄️'}[account]+' '+name+' · Ролик №'+clip_number(path),'🎵 '+song_title(song),'📅 '+date]
     if batch:lines.append('📦 Партия '+batch)
     return '\n'.join(lines)+'\n\n'+' '.join(tags)
 
@@ -52,7 +52,7 @@ def batch_report(settings,rows,states,batch,production_seconds=None):
     fresh=sum(s=='Отправлено' for s in states)
     lines=['🏭 Отгрузка · '+batch,'🎵 '+(songs[0] if len(songs)==1 else f'{len(songs)} песен')]
     for account,count in sorted(counts.items()):
-        lines.append(('🔵 ' if account=='1' else '🟣 ')+account_name(settings,account)+' — '+str(count)+' рол.')
+        lines.append(({'1':'🔵','2':'🟣','3':'❄️'}[account]+' ')+account_name(settings,account)+' — '+str(count)+' рол.')
     if production_seconds is not None:
         sec=max(0,int(production_seconds));lines.append(f'⏱ Производство: {sec//60} мин {sec%60:02d} сек')
     lines.extend([f'✅ Подтверждено: {confirmed}/{len(rows)}',f'📤 Новых файлов: {fresh}'])
@@ -136,7 +136,7 @@ def history_db():
 def send_export(token,chats,path,settings,account,song,progress=None,exported_at=None,batch=None):
     """One future export hook; only confirmed MP4s, explicit destinations, exact bytes."""
     token=validate_token(token);ids=chat_ids(chats)
-    if account not in ('1','2'):raise TelegramError('Неизвестный аккаунт.')
+    if account not in ('1','2','3'):raise TelegramError('Неизвестный аккаунт.')
     p=Path(path)
     if p.suffix.lower()!='.mp4' or not p.is_file():raise TelegramError('Выбери готовый MP4 после экспорта.')
     if not 0<p.stat().st_size<=MAX_BYTES:raise TelegramError('Размер MP4 должен быть от 1 байта до 50 МБ. Файл не сжат и не отправлен.')

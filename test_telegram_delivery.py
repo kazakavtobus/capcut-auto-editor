@@ -9,6 +9,8 @@ class TelegramTests(unittest.TestCase):
         text=t.caption({'account_1_name':'Unison Muz'},'1','Моя песня','abcdef123456789')
         for tag in ('#UnisonMuz','#account1','#Песня_Мояпесня','#Ролик_abcdef123456'):self.assertIn(tag,text)
         self.assertIn('#Аккаунт2',t.caption({},'2','Песня','abc'))
+        self.assertIn('#account3',t.caption({},'3','Песня','abc'))
+        self.assertIn('❄️',t.caption({},'3','Песня','abc'))
         self.assertEqual(t.chat_ids('123, -100123 123'),['123','-100123'])
         with self.assertRaises(t.TelegramError):t.chat_ids('@unknown')
     def test_config_and_exact_file_and_dedup(self):
@@ -28,6 +30,9 @@ class TelegramTests(unittest.TestCase):
                 self.assertEqual(api.call_count,2)
                 t.send_export(TOKEN,'123',p,{},'2','Song')
                 self.assertEqual(api.call_count,3)
+                t.send_export(TOKEN,'123',p,{},'3','Song')
+                self.assertEqual(api.call_count,4)
+                self.assertIn('#account3',api.call_args.args[2]['caption'])
     def test_unknown_not_retried_rejected_can_retry(self):
         with tempfile.TemporaryDirectory() as tmp,patch.object(t,'APPDATA',Path(tmp)):
             p=Path(tmp)/'song.mp4';p.write_bytes(b'\x00\x00\x00\x18ftypmp42'+b'video')

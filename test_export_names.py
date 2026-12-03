@@ -9,6 +9,7 @@ class ExportNameTests(unittest.TestCase):
         self.assertEqual(manual_metadata('Аккаунт 2 — Ночной Хулиган - Сумасшедшая (TT).mp4',SETTINGS),
                          ('2','Ночной Хулиган - Сумасшедшая (TT)'))
         self.assertEqual(manual_metadata('Unison Muz – Другой трек.mp4',SETTINGS),('1','Другой трек'))
+        self.assertEqual(manual_metadata('Аккаунт 3 — Зима.mp4',SETTINGS),('3','Зима'))
         self.assertEqual(manual_metadata('unison muz - Песня.mp4',SETTINGS),('1','Песня'))
         self.assertEqual(manual_metadata('Unison Muz — Песня — ролик 002.mp4',SETTINGS),('1','Песня'))
         self.assertEqual(manual_metadata('Артист - Песня.mp4',SETTINGS),(None,'Артист - Песня'))

@@ -152,7 +152,7 @@ class ProjectsDialog(QDialog):
         self.search=QLineEdit();self.search.setPlaceholderText('Найти песню или проект');self.search.addAction(icon('search'),QLineEdit.LeadingPosition);filters.addWidget(self.search,1)
         from account_names import account_name
         self.account_filter=QComboBox();self.account_filter.addItem('Все аккаунты','')
-        for key in ('1','2'):self.account_filter.addItem(account_name(self.settings,key),key)
+        for key in ('1','2','3'):self.account_filter.addItem(account_name(self.settings,key),key)
         filters.addWidget(self.account_filter)
         self.state_filter=QComboBox();self.state_filter.addItem('Все статусы','');self.state_filter.addItem('Видео готово','ready');self.state_filter.addItem('Без экспорта','draft');self.state_filter.addItem('Папка недоступна','missing');filters.addWidget(self.state_filter)
         l.addLayout(filters)
@@ -258,12 +258,14 @@ class ProfilesDialog(QDialog):
         l=QVBoxLayout(self);l.setContentsMargins(28,24,28,24);l.setSpacing(14)
         l.addWidget(label('Профили монтажа','heading'))
         hint=label('Независимые локальные стили аккаунтов. Шрифты, цветокоррекция, переходы и тайминги применяются движком Remotion.','muted');hint.setWordWrap(True);l.addWidget(hint)
-        for account in ('1','2'):
+        for account in ('1','2','3'):
             card=panel();v=QVBoxLayout(card);v.setContentsMargins(18,16,18,16)
             self.titles[account]=label(account_name(self.names,account),'cardHeading');v.addWidget(self.titles[account])
             self.states[account]=label('','muted');self.states[account].setWordWrap(True);v.addWidget(self.states[account])
             self.fonts[account]=label('','muted');v.addWidget(self.fonts[account])
-            h=QHBoxLayout();h.addWidget(button('Импорт шрифта',lambda checked=False,a=account:self.pick_font(a),True));h.addWidget(button('Импорт сохранённого ZIP',lambda checked=False,a=account:self.import_zip(a)));v.addLayout(h);l.addWidget(card)
+            h=QHBoxLayout();h.addWidget(button('Импорт шрифта',lambda checked=False,a=account:self.pick_font(a),True))
+            if account=='1':h.addWidget(button('Импорт сохранённого ZIP',lambda checked=False,a=account:self.import_zip(a)))
+            v.addLayout(h);l.addWidget(card)
         l.addStretch();self.refresh()
     def set_names(self,settings):
         from account_names import account_name
@@ -273,7 +275,8 @@ class ProfilesDialog(QDialog):
         from remotion_export import caption_font_status
         from studio_profiles import active_template
         for a,w in self.states.items():
-            if a=='2':w.setText('Ember Noir · ЧБ, тёплая дымка, Russo One')
+            if a=='3':w.setText('Frozen Memories · снег, парящие сообщения, Segoe UI Semibold')
+            elif a=='2':w.setText('Ember Noir · ЧБ, тёплая дымка, Russo One')
             else:
                 try:active_template(a);w.setText('Сохранённый локальный стиль')
                 except FileNotFoundError:w.setText('Встроенный стиль Factory')

@@ -1,5 +1,5 @@
 #define AppName "TikTok Factory"
-#define AppVersion "10.2.0"
+#define AppVersion "10.3.0"
 [Setup]
 AppId={{7512998B-7421-432D-A898-9C42E6FC38D3}
 AppName={#AppName}

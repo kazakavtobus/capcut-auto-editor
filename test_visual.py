@@ -56,9 +56,11 @@ class VisualTests(unittest.TestCase):
         w.change_page(1)
         w.account_inputs['1'].setText('Ночной Хулиган')
         w.account_inputs['2'].setText('Второй канал')
+        w.account_inputs['3'].setText('Frozen Test')
         self.assertTrue(w.store_settings())
         self.assertEqual(w.account_titles['1'].text(),'Ночной Хулиган')
         self.assertEqual(w.account_titles['2'].text(),'Второй канал')
+        self.assertEqual(w.account_titles['3'].text(),'Frozen Test')
         w.change_page(6)
         self.assertEqual(w.profiles_page.titles['2'].text(),'Второй канал')
         # Choosing a new export must overwrite the previous song and infer account.
@@ -82,7 +84,7 @@ class VisualTests(unittest.TestCase):
                 self.assertEqual(w.width(),width)
                 w.change_page(0);self.settle()
                 # Read and inspect real drawn digits, not just the backing number.
-                for account in ('1','2'):
+                for account in ('1','2','3'):
                     control=w.counts[account]
                     for value in (0,1,9,10,20):
                         control.setValue(value);self.settle()

@@ -193,6 +193,9 @@ class PhrasePreview(QLabel):
             if text.strip():
                 image=raster_caption({'fontSize':float(style['font_size'])*4.6,'text':text,'color':style['color'],'look':style.get('look','classic')},font,None)
                 transform=style['transform'];x=round((1080-image.width)/2+float(transform.get('x',0))*540);y=round((1920-image.height)/2-float(transform.get('y',0))*960)
+                if style.get('look')=='frozen-v1':
+                    from PIL import ImageDraw
+                    draw=ImageDraw.Draw(canvas);draw.rounded_rectangle((x-34,y-18,x+image.width+34,y+image.height+18),radius=40,fill='#287bea')
                 canvas.alpha_composite(image,(x,y))
             canvas=canvas.resize((190,338),Image.Resampling.LANCZOS);buf=io.BytesIO();canvas.save(buf,format='PNG');pix=QPixmap();pix.loadFromData(buf.getvalue());self.setPixmap(pix)
         except Exception:
