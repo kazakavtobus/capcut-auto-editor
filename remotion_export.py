@@ -15,7 +15,7 @@ def bundled_runtime():
     return BUNDLED if getattr(sys,'frozen',False) and (BUNDLED/'node.exe').is_file() else None
 LUT_NAME='Clayton 33.CUBE'
 
-def frame(us):return round(int(us)*FPS/1_000_000)
+def frame(us,fps=FPS):return round(int(us)*fps/1_000_000)
 
 def local_material(project,material):
     # Generated drafts embed their media. Never follow an arbitrary external path.
@@ -28,16 +28,19 @@ def local_material(project,material):
 
 def timeline(project):
     doc=json.loads((Path(project)/'draft_content.json').read_text(encoding='utf-8-sig'))
+    account=str(json.loads((Path(project)/'AutoAssets'/'sources.json').read_text(encoding='utf-8')).get('account',''))
+    fps=60 if account=='3' and doc.get('visual_profile')=='frozen-v1' else FPS
+    def to_frame(us):return frame(us,fps)
     materials=doc['materials']
     tracks=doc['tracks']
     if [t['type'] for t in tracks]!=['video','text','audio']:
         raise ExportError('Remotion: поддерживаются только видео, субтитры и одна музыка.')
     maps={k:{x['id']:x for x in materials[k]} for k in ('videos','texts','audios')}
     refs={x['id']:x for arr in materials.values() if isinstance(arr,list) for x in arr if isinstance(x,dict) and 'id' in x}
-    duration=frame(doc['duration'])
+    duration=to_frame(doc['duration'])
     def times(seg):
         tr=seg['target_timerange']
-        start=frame(tr['start']);end=frame(tr['start']+tr['duration'])
+        start=to_frame(tr['start']);end=to_frame(tr['start']+tr['duration'])
         return start,end-start
     videos=[];captions=[];expected=0
     for seg in tracks[0]['segments']:
@@ -48,7 +51,7 @@ def timeline(project):
         transition=next((x for x in extras if x.get('type')=='transition'),{})
         effects={x['type']:x.get('value') for x in extras if x.get('type') in ('brightness','contrast','lut')}
         videos.append(dict(path=str(local_material(project,maps['videos'][seg['material_id']])),start=start,frames=frames,
-            sourceFrame=frame(seg['source_timerange']['start']),transition=frame(transition.get('duration',0)),
+            sourceFrame=to_frame(seg['source_timerange']['start']),transition=to_frame(transition.get('duration',0)),
             brightness=float(effects.get('brightness',0) or 0),contrast=float(effects.get('contrast',0) or 0),
             lut=bool(effects.get('lut',0)),flip=bool((seg.get('clip') or {}).get('flip',{}).get('horizontal',False))))
     if expected!=duration:raise ExportError('Remotion: видеоряд не совпадает с длительностью проекта.')
@@ -65,8 +68,8 @@ def timeline(project):
         font=filename
         transform=(seg.get('clip') or {}).get('transform') or {}
         anims=[a for rid in seg['extra_material_refs'] for a in refs.get(rid,{}).get('animations',[])]
-        enter=next((frame(a['duration']) for a in anims if a.get('type')=='in'),0)
-        exit=next((frame(a['duration']) for a in anims if a.get('type')=='out'),0)
+        enter=next((to_frame(a['duration']) for a in anims if a.get('type')=='in'),0)
+        exit=next((to_frame(a['duration']) for a in anims if a.get('type')=='out'),0)
         # Calibrated approximate CSS pixel size; CapCut's font unit is not CSS pixels.
         captions.append(dict(start=start,frames=frames,text=content['text'],fontSize=float(text.get('font_size',15))*4.6,
             color=text.get('text_color','#ffffff'),italic='italic' in filename.lower(),x=float(transform.get('x',0))*540,y=-float(transform.get('y',0))*960,
@@ -75,9 +78,8 @@ def timeline(project):
     if len(tracks[2]['segments'])!=1:raise ExportError('Remotion: нужна одна музыкальная дорожка.')
     seg=tracks[2]['segments'][0];start,frames=times(seg)
     audio=dict(path=str(local_material(project,maps['audios'][seg['material_id']])),start=start,frames=frames,
-        sourceFrame=frame(seg['source_timerange']['start']),volume=float(seg.get('volume',1)))
+        sourceFrame=to_frame(seg['source_timerange']['start']),volume=float(seg.get('volume',1)))
     if start!=0 or frames!=duration:raise ExportError('Remotion: музыка должна покрывать весь проект.')
-    account=str(json.loads((Path(project)/'AutoAssets'/'sources.json').read_text(encoding='utf-8')).get('account',''))
     if account not in CAPTION_FONTS:raise ExportError('Не определён аккаунт для выбора шрифта.')
     look=doc.get('visual_profile')
     glossy=account=='2' and look=='glossy-v1'
@@ -85,14 +87,14 @@ def timeline(project):
     frozen=account=='3' and look=='frozen-v1'
     expected,style=CAPTION_FONTS[account] if account in ('1','3') or ember else (LEGACY_VERDANA if glossy else LEGACY_ONEST,'normal')
     if glossy or ember or frozen:
-        for i,v in enumerate(videos):v.update(look=look,motion=i%4,lut=False,transition=min(v['transition'],3))
+        for i,v in enumerate(videos):v.update(look=look,motion=i%4,lut=False,transition=min(v['transition'],round(fps/10)))
         for caption in captions:
             caption.update(look=look)
             if ember or frozen:caption.update(x=0,y=0)
             if frozen:caption.update(fontSize=46.0)
     # Explicit per-account style takes priority over inconsistent CapCut metadata.
     for caption in captions:caption['italic']=style=='italic'
-    return dict(durationFrames=duration,videos=videos,captions=captions,audio=audio,fontName=expected,fontStyle=style,fontWeight=_font_signature(expected)[2],account=account,sceneSeed=int(hashlib.sha256(str(doc.get('id',project)).encode()).hexdigest()[:8],16))
+    return dict(fps=fps,durationFrames=duration,videos=videos,captions=captions,audio=audio,fontName=expected,fontStyle=style,fontWeight=_font_signature(expected)[2],account=account,sceneSeed=int(hashlib.sha256(str(doc.get('id',project)).encode()).hexdigest()[:8],16))
 
 LUT_DIR=APPDATA/'remotion'/'luts'
 CACHE_DIR=APPDATA/'remotion'/'clip-cache'
@@ -406,7 +408,7 @@ def stage_assets(plan,work,settings,progress=lambda _:None):
             if look=='glossy-v1':filters+= ':saturation=1.22,colorbalance=bs=.045:rs=-.025:bm=.025:rm=-.012,unsharp=5:5:.25:5:5:0'
             if look in ('ember-v1','frozen-v1'):filters+= ':saturation=0'
             # Preserve the five-second clip budget while varying the actual source playback speed.
-            if look=='frozen-v1':filters+=",setpts=PTS-STARTPTS,setpts='PTS+0.38/TB*sin(2*PI*T/5)',fps=30,tpad=stop_mode=clone:stop_duration=0.15,trim=duration=5"
+            if look=='frozen-v1':filters+=",setpts=PTS-STARTPTS,setpts='PTS+0.38/TB*sin(2*PI*T/5)',fps=60,tpad=stop_mode=clone:stop_duration=0.15,trim=duration=5"
             filters+=',format=yuv420p'
             from native_export import file_digest
             cache_key=hashlib.sha256(json.dumps(['v1',file_digest(Path(source)),filters,lut_digest if lut else 'none','libx264','veryfast','18']).encode()).hexdigest()
@@ -465,6 +467,7 @@ def render_batch_background(projects,settings,progress=None):
     def exporter(project,config):
         def start(p,folder):render_to_folder(p,folder,config,node,progress or (lambda _:None))
         doc=json.loads((Path(project)/'draft_content.json').read_text(encoding='utf-8-sig'))
-        engine='remotion-frozen-motion-v2' if doc.get('visual_profile')=='frozen-v1' else 'remotion-factory-raster-v1'
-        return export_one(project,config,start=start,engine=engine)
+        frozen=doc.get('visual_profile')=='frozen-v1'
+        engine='remotion-frozen-motion-v3-60fps' if frozen else 'remotion-factory-raster-v1'
+        return export_one(project,config,start=start,engine=engine,fps=60 if frozen else 30)
     return export_batch(projects,settings,progress,exporter=exporter,close=lambda *a,**kw:None)

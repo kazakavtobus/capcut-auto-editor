@@ -275,7 +275,7 @@ class ProfilesDialog(QDialog):
         from remotion_export import caption_font_status
         from studio_profiles import active_template
         for a,w in self.states.items():
-            if a=='3':w.setText('Frozen Memories · снег, парящие сообщения, Segoe UI Semibold')
+            if a=='3':w.setText('Frozen Memories · снег, парящие сообщения · 60 FPS')
             elif a=='2':w.setText('Ember Noir · ЧБ, тёплая дымка, Russo One')
             else:
                 try:active_template(a);w.setText('Сохранённый локальный стиль')

@@ -2,6 +2,8 @@ import React,{useEffect,useState} from 'react';
 import {AbsoluteFill,Audio,Img,Composition,OffthreadVideo,Sequence,registerRoot,staticFile,useCurrentFrame,useVideoConfig,interpolate,delayRender,continueRender,cancelRender} from 'remotion';
 
 const clip=(x)=>Math.max(0,Math.min(1,x));
+// All Frozen animation curves are defined in 30-fps time units, independently of output fps.
+const useMotionFrame=()=>{const f=useCurrentFrame();const {fps}=useVideoConfig();return f*30/fps;};
 const VideoLayer=({item,previousTransition})=>{
   const frame=useCurrentFrame();
   const incoming=previousTransition?Math.ceil(previousTransition/2):0;
@@ -57,7 +59,7 @@ const seeded=(seed)=>{
   return ()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
 };
 const SnowLayer=({seed=123,near=false})=>{
-  const f=useCurrentFrame();
+  const f=useMotionFrame();
   const particles=React.useMemo(()=>{
     const rand=seeded(seed+(near?917:0));
     return Array.from({length:near?32:150},(_,i)=>({x:rand()*1080,y:rand()*1920,
@@ -97,7 +99,7 @@ const frozenState=(f,captions)=>{
   return {camera,velocity,burst:clip(velocity*7)};
 };
 const FrozenBackground=({videos,captions})=>{
-  const f=useCurrentFrame();
+  const f=useMotionFrame();
   const {camera,burst}=frozenState(f,captions);
   const sway=Math.sin(camera*1.9);
   return <AbsoluteFill style={{overflow:'hidden'}}>
@@ -108,7 +110,7 @@ const FrozenBackground=({videos,captions})=>{
   </AbsoluteFill>;
 };
 const FrozenMessages=({captions,fontFamily,fontWeight})=>{
-  const f=useCurrentFrame();
+  const f=useMotionFrame();
   const {camera,burst}=frozenState(f,captions);
   const position=(i,at)=>{
     const rel=i-frozenCamera(at,captions);
@@ -130,17 +132,27 @@ const FrozenMessages=({captions,fontFamily,fontWeight})=>{
       const opacity=clip((1.85-depth)*1.7)*(.36+.64*focus);
       const w=c.imageWidth||420,h=c.imageHeight||70;
       const fit=Math.min(1,370/w);
-      const bubble={position:'relative',display:'flex',alignItems:'center',justifyContent:'center',padding:'12px 23px',
-        background:blue?'linear-gradient(155deg,#529aff,#2e7ce7 48%,#2264c2)':'linear-gradient(145deg,#55565b,#404247 62%,#383a3f)',
-        border:'1px solid '+(blue?'rgba(181,222,255,.35)':'rgba(220,230,245,.16)'),borderRadius:30,
-        boxShadow:blue?'0 4px 19px rgba(48,132,255,.30), inset 0 1px 3px rgba(255,255,255,.16)':'0 5px 16px rgba(0,0,0,.40)'};
+      // One closed vector silhouette: body and tail share the same fill, outline and shadow.
+      // Mirror the full silhouette for incoming messages, never just a detached tail.
+      const W=w*fit+46,H=Math.max(60,h*fit+24),R=Math.min(30,H/2-3);
+      const path='M '+R+' 0 H '+(W-R)+' Q '+W+' 0 '+W+' '+R+
+        ' V '+(H-23)+' Q '+W+' '+(H-6)+' '+(W+13)+' '+(H+1)+
+        ' Q '+(W-7)+' '+(H+2)+' '+(W-21)+' '+(H-8)+
+        ' Q '+(W-R)+' '+H+' '+(W-R-6)+' '+H+' H '+R+
+        ' Q 0 '+H+' 0 '+(H-R)+' V '+R+' Q 0 0 '+R+' 0 Z';
       const content=c.image?<Img src={staticFile(c.image)} style={{width:w*fit,height:h*fit,display:'block'}}/>:<div style={{fontFamily,fontWeight,fontSize:Math.min(44,c.fontSize),maxWidth:370,color:'#fff',whiteSpace:'pre-wrap',textAlign:'center'}}>{c.text}</div>;
-      const shape=<div style={bubble}>{content}<svg width="25" height="27" viewBox="0 0 25 27" style={{position:'absolute',bottom:-1,[blue?'right':'left']:-10,transform:blue?'none':'scaleX(-1)',overflow:'visible',pointerEvents:'none'}} aria-hidden="true"><path d="M1 0 C8 3 12 10 13 16 C14 21 17 24 24 26 C13 27 5 24 1 19 Z" fill={blue?'#2264c2':'#383a3f'}/></svg></div>;
+      const shape=(key)=><div style={{position:'relative',width:W,height:H,display:'flex',alignItems:'center',justifyContent:'center'}}>
+        <svg width={W+30} height={H+8} viewBox={(-15)+' -3 '+(W+30)+' '+(H+8)} style={{position:'absolute',left:-15,top:-3,overflow:'visible',filter:blue?'drop-shadow(0 4px 12px rgba(48,132,255,.30))':'drop-shadow(0 5px 12px rgba(0,0,0,.4))'}} aria-hidden="true">
+          <defs><linearGradient id={'bubble-'+i+'-'+key} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={blue?'#529aff':'#55565b'}/><stop offset="100%" stopColor={blue?'#2264c2':'#383a3f'}/></linearGradient></defs>
+          <path d={path} transform={blue?undefined:'translate('+W+' 0) scale(-1 1)'} fill={'url(#bubble-'+i+'-'+key+')'} stroke={blue?'rgba(181,222,255,.35)':'rgba(220,230,245,.16)'} strokeWidth="1" strokeLinejoin="round"/>
+        </svg>
+        <div style={{position:'relative',zIndex:1}}>{content}</div>
+      </div>;
       const transform=p=>'translate(-50%,-50%) scale('+p.scale+') rotateZ('+p.angle+'deg) rotateY('+(blue?-8:8)+'deg)';
       const layer=(p,alpha,blur,key,reflection=false)=><div key={key} style={{position:'absolute',left:p.x,top:p.y,zIndex:reflection?0:Math.round(20-depth*5),opacity:alpha,
         filter:'blur('+blur+'px)',transform:transform(p)}}>
-        {shape}
-        {reflection&&<div style={{position:'absolute',left:0,right:0,top:'100%',marginTop:46,transform:'scaleY(.62) skewX(-5deg)',transformOrigin:'top',opacity:blue?.40:.22,filter:'blur(8px)',maskImage:'linear-gradient(black,transparent 90%)'}}>{shape}</div>}
+        {shape(key)}
+        {reflection&&<div style={{position:'absolute',left:0,right:0,top:'100%',marginTop:46,transform:'scaleY(.62) skewX(-5deg)',transformOrigin:'top',opacity:blue?.40:.22,filter:'blur(8px)',maskImage:'linear-gradient(black,transparent 90%)'}}>{shape(key+'-reflection')}</div>}
       </div>;
       return <React.Fragment key={i}>
         {burst>.08&&[.35,.8,1.3].map((dt,k)=>layer(position(i,f-dt),opacity*burst*(.16-k*.036),4+burst*8,'trail'+k))}
@@ -150,7 +162,7 @@ const FrozenMessages=({captions,fontFamily,fontWeight})=>{
   </AbsoluteFill>;
 };
 const FrozenAtmosphere=({captions})=>{
-  const f=useCurrentFrame();
+  const f=useMotionFrame();
   const {burst}=frozenState(f,captions);
   const shimmer=.013*(.5+.5*Math.sin(f*.31))+.009*(.5+.5*Math.sin(f*.71));
   return <AbsoluteFill style={{pointerEvents:'none',background:'radial-gradient(ellipse at 50% 45%,transparent 18%,rgba(5,9,20,.48) 100%),linear-gradient(180deg,rgba(49,75,110,.12),transparent 46%,rgba(15,26,47,.26))'}}>
@@ -193,14 +205,16 @@ const Movie=({videos,captions,audio,font,fontFamily='StudioCaptionExact',fontSty
     };
     load().catch(e=>cancelRender(e));
   },[font,fontFamily,fontStyle,fontWeight,handle]);
+  const {fps}=useVideoConfig();
+  const motionCaptions=React.useMemo(()=>captions.map(c=>({...c,start:c.start*30/fps,frames:c.frames*30/fps})),[captions,fps]);
   return <AbsoluteFill style={{backgroundColor:'#000'}}>
-    {videos.some(v=>v.look==='frozen-v1')?<FrozenBackground videos={videos} captions={captions}/>:videos.map((v,i)=><Sequence key={i} from={v.start} durationInFrames={v.frames}><VideoLayer item={v} previousTransition={i?videos[i-1].transition:0}/></Sequence>)}
+    {videos.some(v=>v.look==='frozen-v1')?<FrozenBackground videos={videos} captions={motionCaptions}/>:videos.map((v,i)=><Sequence key={i} from={v.start} durationInFrames={v.frames}><VideoLayer item={v} previousTransition={i?videos[i-1].transition:0}/></Sequence>)}
     {videos.some(v=>v.look==='ember-v1')&&<EmberHaze videos={videos}/>}
-    {videos.some(v=>v.look==='frozen-v1')?<><FrozenAtmosphere captions={captions}/><SnowLayer seed={sceneSeed}/><FrozenMessages captions={captions} fontFamily={fontFamily} fontWeight={fontWeight}/><SnowLayer seed={sceneSeed} near/></>:captions.map((c,i)=><Sequence key={i} from={c.start} durationInFrames={c.frames}><Caption item={c} fontFamily={fontFamily} fontStyle={fontStyle} fontWeight={fontWeight}/></Sequence>)}
+    {videos.some(v=>v.look==='frozen-v1')?<><FrozenAtmosphere captions={motionCaptions}/><SnowLayer seed={sceneSeed}/><FrozenMessages captions={motionCaptions} fontFamily={fontFamily} fontWeight={fontWeight}/><SnowLayer seed={sceneSeed} near/></>:captions.map((c,i)=><Sequence key={i} from={c.start} durationInFrames={c.frames}><Caption item={c} fontFamily={fontFamily} fontStyle={fontStyle} fontWeight={fontWeight}/></Sequence>)}
     <Sequence from={audio.start} durationInFrames={audio.frames}><Audio src={staticFile(audio.file)} trimBefore={audio.sourceFrame} volume={audio.volume}/></Sequence>
   </AbsoluteFill>;
 };
 const Root=()=> <Composition id="StudioMovie" component={Movie} width={1080} height={1920} fps={30} durationInFrames={30}
  defaultProps={{durationFrames:30,videos:[],captions:[],audio:{file:'audio.wav',start:0,frames:30,sourceFrame:0,volume:1},font:'caption.ttf'}}
- calculateMetadata={({props})=>({durationInFrames:props.durationFrames})}/>;
+ calculateMetadata={({props})=>({durationInFrames:props.durationFrames,fps:props.fps===60?60:30})}/>;
 registerRoot(Root);

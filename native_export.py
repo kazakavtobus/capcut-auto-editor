@@ -76,7 +76,7 @@ def project_info(path):
     if account not in ('1','2','3'):raise ExportError('Не определён аккаунт проекта.')
     return {'project':str(p),'account':account,'song':Path(record.get('filename',audio.name)).stem,'duration':duration,'draft_sha256':hashlib.sha256(draft).hexdigest()}
 
-def verify_mp4(path,duration):
+def verify_mp4(path,duration,expected_fps=30):
     import av
     p=Path(path)
     if p.suffix.lower()!='.mp4' or not p.is_file() or not p.stat().st_size:raise ExportError('MP4 не найден.')
@@ -86,8 +86,8 @@ def verify_mp4(path,duration):
             a=next((s for s in c.streams if s.type=='audio'),None)
             if v is None or a is None:raise ExportError('В экспорте нет видео или звука.')
             fps=float(v.average_rate or 0)
-            if (v.width,v.height)!=(1080,1920) or abs(fps-30)>0.01:
-                raise ExportError(f'Ожидалось 1080×1920 / 30 FPS; получено {v.width}×{v.height} / {fps:g} FPS.')
+            if (v.width,v.height)!=(1080,1920) or abs(fps-expected_fps)>0.01:
+                raise ExportError(f'Ожидалось 1080×1920 / {expected_fps} FPS; получено {v.width}×{v.height} / {fps:g} FPS.')
             if abs(int(c.duration or 0)-duration)>max(250_000,round(duration*0.005)):
                 raise ExportError('Длительность MP4 не совпадает с проектом.')
             if next(c.decode(video=0),None) is None:raise ExportError('Видео не декодируется.')
@@ -148,14 +148,14 @@ def native_command(project,folder='',mode='start'):
         raise ExportError('CapCut не подтвердил действие.\n'+first[:500]+'\nДиагностика: '+str(report))
 
 
-def wait_export(path,duration,timeout=900):
+def wait_export(path,duration,timeout=900,expected_fps=30):
     deadline=time.monotonic()+timeout;last=None;stable=0;reason='Файл не появился.'
     while time.monotonic()<deadline:
         try:
             st=Path(path).stat();state=(st.st_size,st.st_mtime_ns)
             stable=stable+1 if state==last and st.st_size>0 else 0;last=state
             if stable>=3:
-                try:return verify_mp4(path,duration)
+                try:return verify_mp4(path,duration,expected_fps)
                 except ExportError as exc:reason=str(exc)
         except OSError:pass
         time.sleep(1)
@@ -175,23 +175,25 @@ def receipt(project):
     except (OSError,ValueError,KeyError,TypeError):pass
     return None
 
-def export_one(project,settings,start=native_command,wait=wait_export,engine='capcut'):
+def export_one(project,settings,start=native_command,wait=wait_export,engine='capcut',fps=30):
     info=project_info(project);existing=receipt(project)
+    verify=lambda p,d:verify_mp4(p,d) if fps==30 else verify_mp4(p,d,fps)
     if existing and existing.get('draft_sha256')==info['draft_sha256'] and existing.get('engine','capcut')==engine:
         try:
-            verify_mp4(existing['path'],info['duration'])
+            verify(existing['path'],info['duration'])
             if file_digest(existing['path'])==existing.get('export_sha256'):return existing
         except ExportError:pass
     root=export_root(settings)
     folder=root/'.pending'/uuid.uuid4().hex
     folder.mkdir(parents=True,exist_ok=False)
     start(project,folder)
-    p=wait(folder/'video.mp4',info['duration']);verify_mp4(p,info['duration'])
+    p=wait(folder/'video.mp4',info['duration']) if fps==30 else wait(folder/'video.mp4',info['duration'],expected_fps=fps)
+    verify(p,info['duration'])
     # CapCut may save the draft during export; retain its actual final fingerprint.
     info['draft_sha256']=hashlib.sha256((Path(project)/'draft_content.json').read_bytes()).hexdigest()
     digest=file_digest(p)
     p=publish_export(p,root,settings,info['account'],info['song'])
-    row=dict(info,path=str(p.resolve()),export_sha256=digest,engine=engine,exported_at=time.time())
+    row=dict(info,fps=fps,path=str(p.resolve()),export_sha256=digest,engine=engine,exported_at=time.time())
     dst=Path(project)/'AutoAssets'/'export.json';tmp=dst.with_suffix('.tmp')
     tmp.write_text(json.dumps(row,ensure_ascii=False,indent=2),encoding='utf-8');tmp.replace(dst)
     try:folder.rmdir()

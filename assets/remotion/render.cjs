@@ -4,9 +4,9 @@ const path=require('node:path');
 const {spawnSync}=require('node:child_process');
 const {bundle}=require('@remotion/bundler');
 const {selectComposition,renderMedia}=require('@remotion/renderer');
-function canUseNvenc(ffmpeg,mode){
+function canUseNvenc(ffmpeg,mode,fps=30){
   if(mode!=='auto'||!ffmpeg)return false;
-  const probe=spawnSync(ffmpeg,['-hide_banner','-loglevel','error','-nostdin','-f','lavfi','-i','color=black:s=1080x1920:r=30','-frames:v','2','-an','-pix_fmt','yuv420p','-c:v','h264_nvenc','-f','null','-'],{windowsHide:true,timeout:20000,encoding:'utf8'});
+  const probe=spawnSync(ffmpeg,['-hide_banner','-loglevel','error','-nostdin','-f','lavfi','-i','color=black:s=1080x1920:r='+fps,'-frames:v','2','-an','-pix_fmt','yuv420p','-c:v','h264_nvenc','-f','null','-'],{windowsHide:true,timeout:20000,encoding:'utf8'});
   if(probe.status===0&&!probe.error)return true;
   process.stdout.write('ENCODER_PROBE: NVENC unavailable; using CPU\n');
   return false;
@@ -15,7 +15,7 @@ function canUseNvenc(ffmpeg,mode){
   const [manifest,publicDir,output,mode='cpu',ffmpeg,browserExecutable]=process.argv.slice(2);
   if(!manifest||!publicDir||!output||!['cpu','auto'].includes(mode))throw Error('Expected manifest, media directory, output and optional cpu/auto mode.');
   const inputProps=JSON.parse(fs.readFileSync(manifest,'utf8'));
-  const gpu=canUseNvenc(ffmpeg,mode);
+  const gpu=canUseNvenc(ffmpeg,mode,inputProps.fps===60?60:30);
   console.log('STAGE: Подготовка композиции Remotion');
   const serveUrl=await bundle({entryPoint:path.join(__dirname,'index.jsx'),publicDir:path.resolve(publicDir)});
   try{

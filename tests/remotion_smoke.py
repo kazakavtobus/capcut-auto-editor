@@ -49,9 +49,12 @@ assert (v['width'],v['height'],v['avg_frame_rate'])==(1080,1920,'30/1'),v
 assert abs(float(info['format']['duration'])-1)<.15,info['format']
 print('Ember animation render validated:',output)
 
-# Exercise overlapping outgoing bubbles, snow, and reflections in the packaged renderer.
-for i,video in enumerate(plan['videos']):video.update(look='frozen-v1',motion=i,transition=0)
-plan['captions']=[dict(plan['captions'][0],start=0,frames=15,look='frozen-v1'),dict(plan['captions'][0],start=15,frames=15,look='frozen-v1')]
+# Render actual 60-fps composition, keeping the original one-second duration.
+plan.update(fps=60,durationFrames=60)
+for i,video in enumerate(plan['videos']):
+    video.update(look='frozen-v1',motion=i,transition=0,start=video['start']*2,frames=video['frames']*2,sourceFrame=video['sourceFrame']*2)
+plan['audio']['frames']=60
+plan['captions']=[dict(plan['captions'][0],start=0,frames=30,look='frozen-v1'),dict(plan['captions'][0],start=30,frames=30,look='frozen-v1')]
 plan['sceneSeed']=471
 manifest.write_text(json.dumps(plan,ensure_ascii=False),encoding='utf-8')
 output=work/'frozen.mp4'
@@ -61,12 +64,16 @@ else:
     run('node',ROOT/'assets'/'remotion'/'render.cjs',manifest,public,output,'cpu')
 info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(output)]))
 v=next(x for x in info['streams'] if x['codec_type']=='video')
-assert (v['width'],v['height'],v['avg_frame_rate'])==(1080,1920,'30/1'),v
+assert (v['width'],v['height'],v['avg_frame_rate'])==(1080,1920,'60/1'),v
 assert abs(float(info['format']['duration'])-1)<.15,info['format']
 print('Frozen Memories animation render validated:',output)
 # Check decoded frames: a real scene motion and snow render must change across the cut.
 import av
 with av.open(str(output)) as container:
-    decoded=[frame.to_ndarray(format='rgb24') for frame in container.decode(video=0) if frame.pts is not None]
-assert len(decoded)>=28
-assert (decoded[8]!=decoded[15]).any(), 'Frozen scene must advance across the phrase change'
+    decoded={};count=0
+    for i,frame in enumerate(container.decode(video=0)):
+        count+=1
+        if i in (16,30,31):decoded[i]=frame.to_ndarray(format='rgb24')
+assert count==60,count
+assert (decoded[16]!=decoded[30]).any(), 'Frozen scene must advance across the phrase change'
+assert (decoded[30]!=decoded[31]).any(), 'Adjacent 60fps animation frames must differ'

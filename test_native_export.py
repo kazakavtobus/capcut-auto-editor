@@ -33,6 +33,13 @@ class NativeExportTests(unittest.TestCase):
             bad=Path(tmp)/'bad.mp4'
             ffmpeg(['-f','lavfi','-i','color=c=black:s=720x1280:r=25:d=1','-f','lavfi','-i','sine=frequency=440:duration=1','-c:v','libx264','-preset','ultrafast','-c:a','aac','-shortest',bad])
             with self.assertRaises(n.ExportError):n.verify_mp4(bad,1_000_000)
+    def test_verified_60fps_mp4(self):
+        from studio_media import ffmpeg
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'frozen.mp4'
+            ffmpeg(['-f','lavfi','-i','color=c=black:s=1080x1920:r=60:d=1','-f','lavfi','-i','sine=frequency=440:duration=1','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-shortest',p])
+            self.assertEqual(n.verify_mp4(p,1_000_000,60),p)
+            with self.assertRaises(n.ExportError):n.verify_mp4(p,1_000_000)
     def test_receipt_written_only_after_verified_export(self):
         with tempfile.TemporaryDirectory() as tmp:
             project=Path(tmp)/'project';(project/'AutoAssets').mkdir(parents=True)

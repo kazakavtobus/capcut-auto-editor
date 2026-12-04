@@ -325,7 +325,7 @@ class DeliveryBatchWorker(QThread):
                 self.update.emit('Отгрузка: '+row['song'])
                 try:
                     if file_digest(row['path'])!=row.get('export_sha256'):raise ValueError('MP4 изменён после экспорта.')
-                    verify_mp4(row['path'],row['duration'])
+                    verify_mp4(row['path'],row['duration'],row.get('fps',30))
                     result=send_export(self.token,self.chats,row['path'],self.settings,row['account'],row['song'],self.update.emit,row.get('exported_at'),batch)
                     results.extend(row['song']+' · '+cid+': '+state for cid,state in result)
                     by_chat=dict(result)
@@ -1127,7 +1127,7 @@ class MainWindow(QMainWindow):
             h.addWidget(n)
             pl.addLayout(h);profiles.addWidget(c,1)
         l.addLayout(profiles)
-        self.auto_export=QCheckBox('Автоэкспорт · 1080×1920 / 30 FPS')
+        self.auto_export=QCheckBox('Автоэкспорт · 1080×1920 / 30–60 FPS')
         self.auto_export.setChecked(SETTINGS.get('auto_export',False));self.auto_export.toggled.connect(self.save_export_mode)
         l.addWidget(self.auto_export)
         engine_row=horizontal(space=8)
@@ -1188,7 +1188,7 @@ class MainWindow(QMainWindow):
         self.stage.setText('●  Экспорт видео')
         self.build_btn.setEnabled(False)
         self.progress.setRange(0,0);self.progress_text.setText('…')
-        self.set_task('Автоэкспорт '+self._export_engine_running+' · 1080p / 30 FPS',None)
+        self.set_task('Автоэкспорт '+self._export_engine_running+' · 1080p / 30–60 FPS',None)
         self.export_worker.start()
 
     def export_progress(self,msg):
@@ -1322,7 +1322,7 @@ class MainWindow(QMainWindow):
         self.tg_status=QLabel('До 50 МБ на файл.');self.tg_status.setTextFormat(Qt.PlainText);self.tg_status.setWordWrap(True);cl.addWidget(self.tg_status)
         l.addWidget(c)
         review=card();rl=vertical(review,10,(18,16,18,16))
-        rl.addWidget(label('ГОТОВЫЕ ЭКСПОРТЫ · 1080P / 30 FPS','micro'))
+        rl.addWidget(label('ГОТОВЫЕ ЭКСПОРТЫ · 1080P / 30–60 FPS','micro'))
         self.export_location=label(str(export_root(SETTINGS)),'muted',True);self.export_location.setTextInteractionFlags(Qt.TextSelectableByMouse);rl.addWidget(self.export_location)
         rl.addWidget(btn('Открыть папку готовых видео','secondary',self.open_export_folder))
         rl.addWidget(label('Отметь проверенные ролики. Ничего не отправляется автоматически.','muted',True))
@@ -1546,7 +1546,7 @@ class MainWindow(QMainWindow):
         from studio_profiles import active_template
         for a,w in self.profile_status.items():
             self.account_titles[a].setText(account_name(SETTINGS,a))
-            if a=='3':w.setText('Frozen Memories · снег и 2.5D-сообщения')
+            if a=='3':w.setText('Frozen Memories · снег и 2.5D · 60 FPS')
             elif a=='2':w.setText('Ember Noir · ЧБ, дымка и динамичный монтаж')
             else:
                 try:active_template(a);w.setText('Эталон подключён')
