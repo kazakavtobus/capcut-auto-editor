@@ -468,6 +468,6 @@ def render_batch_background(projects,settings,progress=None):
         def start(p,folder):render_to_folder(p,folder,config,node,progress or (lambda _:None))
         doc=json.loads((Path(project)/'draft_content.json').read_text(encoding='utf-8-sig'))
         frozen=doc.get('visual_profile')=='frozen-v1'
-        engine='remotion-frozen-motion-v3-60fps' if frozen else 'remotion-factory-raster-v1'
+        engine='remotion-frozen-motion-v3-60fps-a320' if frozen else 'remotion-factory-raster-v1-a320'
         return export_one(project,config,start=start,engine=engine,fps=60 if frozen else 30)
     return export_batch(projects,settings,progress,exporter=exporter,close=lambda *a,**kw:None)
