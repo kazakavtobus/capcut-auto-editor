@@ -15,14 +15,21 @@ function canUseNvenc(ffmpeg,mode,fps=30){
   const [manifest,publicDir,output,mode='cpu',ffmpeg,browserExecutable]=process.argv.slice(2);
   if(!manifest||!publicDir||!output||!['cpu','auto'].includes(mode))throw Error('Expected manifest, media directory, output and optional cpu/auto mode.');
   const inputProps=JSON.parse(fs.readFileSync(manifest,'utf8'));
-  const gpu=canUseNvenc(ffmpeg,mode,inputProps.fps===60?60:30);
+  const ember=(inputProps.videos||[]).some(v=>v.look==='ember-v1');
+  // Keep the existing Telegram document limit in mind; do not lower the old
+  // 10 Mbps target for long tracks just to force them below 50 MB.
+  const seconds=inputProps.durationFrames/(inputProps.fps===60?60:30);
+  const emberMbps=Math.min(16,Math.max(10,Math.floor(44*8/Math.max(1,seconds)-.32)));
+  const gpu=!ember&&canUseNvenc(ffmpeg,mode,inputProps.fps===60?60:30);
   console.log('STAGE: Подготовка композиции Remotion');
   const serveUrl=await bundle({entryPoint:path.join(__dirname,'index.jsx'),publicDir:path.resolve(publicDir)});
   try{
     console.log('STAGE: Запуск Chromium и загрузка композиции');
     const composition=await selectComposition({serveUrl,id:'StudioMovie',inputProps,browserExecutable});
     const options={composition,serveUrl,inputProps,browserExecutable,codec:'h264',audioCodec:'aac',outputLocation:path.resolve(output),
-      concurrency:mode==='cpu'?2:Math.max(2,Math.min(4,Math.floor(os.availableParallelism()/3))),videoBitrate:'10M',audioBitrate:'320k',pixelFormat:'yuv420p'};
+      concurrency:mode==='cpu'?2:Math.max(2,Math.min(4,Math.floor(os.availableParallelism()/3))),videoBitrate:ember?emberMbps+'M':'10M',audioBitrate:'320k',pixelFormat:'yuv420p',
+      ...(ember?{imageFormat:'png',x264Preset:'slow'}:{})};
+    if(ember)console.log('STAGE: Ember Noir · PNG без потерь · H.264 x264 slow · '+emberMbps+' Мбит/с');
     console.log('STAGE: Потоков рендера: '+options.concurrency);
     async function render(useGpu){
       let last=-1;

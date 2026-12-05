@@ -39,19 +39,32 @@ const Caption=({item,fontFamily,fontStyle,fontWeight})=>{
   </AbsoluteFill>;
 };
 // Slow, deterministic warm haze, independent of captions and anchored to the portrait edges.
+// Compression-friendly warm haze: fixed broad gradients, slow luminance-only
+// breathing and stationary ordered luminance dither (no animated grain).
 const EmberHaze=({videos})=>{
   const f=useCurrentFrame();
   const current=videos.find(v=>v.start<=f&&f<v.start+v.frames);
   const age=current?f-current.start:60;
-  const pulse=.5+.5*Math.sin(f/37);
-  const drift=.5+.5*Math.sin(f/61+1.4);
-  const cutGlow=age<7 ? .07*Math.sin(Math.PI*age/7) : 0;
-  const top=.24+.14*pulse+cutGlow;
-  const bottom=.27+.15*drift+cutGlow;
+  const pulse=.5+.5*Math.sin(f/78);
+  const drift=.5+.5*Math.sin(f/103+1.4);
+  const cutGlow=age<12 ? .018*Math.pow(Math.sin(Math.PI*age/12),2) : 0;
+  const top=.29+.045*pulse+cutGlow;
+  const bottom=.32+.045*drift+cutGlow;
   return <AbsoluteFill style={{pointerEvents:'none',background:
-    'radial-gradient(ellipse 120% 42% at '+(35+30*drift)+'% -5%, rgba(128,74,45,'+top+'), transparent 100%),'+
-    'radial-gradient(ellipse 130% 44% at '+(65-30*pulse)+'% 105%, rgba(111,62,35,'+bottom+'), transparent 100%),'+
-    'linear-gradient(180deg, rgba(91,51,30,.12), transparent 35%, transparent 65%, rgba(91,51,30,.13))'}}/>;
+    'radial-gradient(ellipse 142% 43% at 48% -4%, rgba(128,85,62,'+top+'), rgba(113,81,64,'+(top*.52)+') 44%, transparent 100%),'+
+    'radial-gradient(ellipse 142% 43% at 52% 104%, rgba(121,79,56,'+bottom+'), rgba(108,75,58,'+(bottom*.52)+') 44%, transparent 100%),'+
+    'linear-gradient(180deg,rgba(108,77,61,.10) 0%,rgba(108,77,61,.04) 18%,transparent 35%,transparent 65%,rgba(108,77,61,.04) 82%,rgba(108,77,61,.10) 100%)'}}>
+    <svg width="1080" height="1920" viewBox="0 0 1080 1920" style={{position:'absolute',inset:0,pointerEvents:'none'}} aria-hidden="true">
+      <defs>
+        <pattern id="ember-dither" width="4" height="4" patternUnits="userSpaceOnUse">
+          {[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map((n,i)=><rect key={i} x={i%4} y={Math.floor(i/4)} width="1" height="1" fill={n<8?'#000':'#fff'} opacity={.004+Math.abs(n-7.5)*.0015}/>)}
+        </pattern>
+        <linearGradient id="ember-dither-mask" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stopColor="white"/><stop offset="34%" stopColor="white" stopOpacity="0"/><stop offset="66%" stopColor="white" stopOpacity="0"/><stop offset="100%" stopColor="white"/></linearGradient>
+        <mask id="ember-edge-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1920"><rect width="1080" height="1920" fill="url(#ember-dither-mask)"/></mask>
+      </defs>
+      <rect width="1080" height="1920" fill="url(#ember-dither)" mask="url(#ember-edge-mask)"/>
+    </svg>
+  </AbsoluteFill>;
 };
 // Stateless seeded particles: identical frame pixels regardless of render order.
 const seeded=(seed)=>{

@@ -47,7 +47,11 @@ info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams',
 v=next(x for x in info['streams'] if x['codec_type']=='video')
 assert (v['width'],v['height'],v['avg_frame_rate'])==(1080,1920,'30/1'),v
 assert abs(float(info['format']['duration'])-1)<.15,info['format']
-print('Ember animation render validated:',output)
+a=next(x for x in info['streams'] if x['codec_type']=='audio')
+assert a['codec_name']=='aac',a
+# Compression-friendly profile must retain the intended format and exact duration.
+assert v['pix_fmt']=='yuv420p',v
+print('Ember PNG / x264 animation render validated:',output)
 
 # Render actual 60-fps composition, keeping the original one-second duration.
 plan.update(fps=60,durationFrames=60)
