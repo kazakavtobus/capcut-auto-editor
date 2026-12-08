@@ -194,8 +194,8 @@ class PhrasePreview(QLabel):
                 from PIL import ImageDraw
                 draw=ImageDraw.Draw(canvas)
                 for y in range(1920):
-                    strength=max(0,1-y/1000)*.20+max(0,(y-1550)/370)*.08
-                    draw.line((0,y,1080,y),fill=tuple(round(a+(b-a)*strength) for a,b in zip((23,25,30),(36,123,76)))+(255,))
+                    strength=max(0,1-y/1000)*.29+max(0,(y-1550)/370)*.13
+                    draw.line((0,y,1080,y),fill=tuple(round(a+(b-a)*strength) for a,b in zip((23,25,30),(45,206,107)))+(255,))
             if text.strip():
                 image=raster_caption({'fontSize':float(style['font_size'])*4.6,'text':text,'color':style['color'],'look':style.get('look','classic')},font,None)
                 transform=style['transform'];x=round((1080-image.width)/2+float(transform.get('x',0))*540);y=round((1920-image.height)/2-float(transform.get('y',0))*960)
