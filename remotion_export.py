@@ -527,7 +527,7 @@ def render_to_folder(project,folder,settings,node=None,progress=lambda _:None):
 def visual_engine(project):
     doc=json.loads((Path(project)/'draft_content.json').read_text(encoding='utf-8-sig'))
     look=doc.get('visual_profile')
-    if look=='green-v1':return 'remotion-green-phantom-v2'
+    if look=='green-v1':return 'remotion-green-phantom-v1'
     return 'remotion-frozen-motion-v3-60fps-a320' if look=='frozen-v1' else ('remotion-ember-compression-v2-a320' if look=='ember-v1' else 'remotion-factory-raster-v1-a320')
 
 def render_batch_background(projects,settings,progress=None):

@@ -68,11 +68,10 @@ const GreenPhantom=({videos,beats})=>{
   const breathe=.5+.5*Math.sin(f/95);
   const side=v&&v.motion%2===1?82:18;
   return <AbsoluteFill style={{pointerEvents:'none',background:
-    'radial-gradient(ellipse 112% 64% at '+side+'% 9%,rgba(45,206,107,'+(.24+.065*breathe+.06*cut)+'),rgba(25,145,78,.13) 49%,transparent 100%),'+
-    'radial-gradient(ellipse 90% 39% at 75% 106%,rgba(65,186,87,.20),transparent 100%),'+
+    'radial-gradient(ellipse 104% 62% at '+side+'% 10%,rgba(36,123,76,'+(.16+.045*breathe+.045*cut)+'),rgba(24,83,56,.08) 49%,transparent 100%),'+
+    'radial-gradient(ellipse 95% 35% at 75% 106%,rgba(40,112,68,.13),transparent 100%),'+
     'radial-gradient(ellipse at 50% 47%,transparent 25%,rgba(0,0,0,.32) 100%)'}}>
-    <AbsoluteFill style={{background:'radial-gradient(ellipse 48% 34% at '+(side===18?0:100)+'% 13%,rgba(149,255,86,'+(.085+.045*breathe+.065*cut+.025*beat)+'),rgba(53,211,89,.05) 52%,transparent 100%)',mixBlendMode:'screen'}}/>
-    <AbsoluteFill style={{background:'rgba(181,244,193,'+(.023*beat+.037*cut)+')',mixBlendMode:'screen'}}/>
+    <AbsoluteFill style={{background:'rgba(181,224,193,'+(.016*beat+.024*cut)+')',mixBlendMode:'screen'}}/>
   </AbsoluteFill>;
 };
 // Slow, deterministic warm haze, independent of captions and anchored to the portrait edges.
