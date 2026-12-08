@@ -4,7 +4,7 @@ import {AbsoluteFill,Audio,Img,Composition,OffthreadVideo,Sequence,registerRoot,
 const clip=(x)=>Math.max(0,Math.min(1,x));
 // All Frozen animation curves are defined in 30-fps time units, independently of output fps.
 const useMotionFrame=()=>{const f=useCurrentFrame();const {fps}=useVideoConfig();return f*30/fps;};
-const VideoLayer=({item,previousTransition})=>{
+const VideoLayer=({item,previousTransition,beats=[]})=>{
   const frame=useCurrentFrame();
   const incoming=previousTransition?Math.ceil(previousTransition/2):0;
   const outgoing=item.transition?Math.ceil(item.transition/2):0;
@@ -12,13 +12,23 @@ const VideoLayer=({item,previousTransition})=>{
   const glossy=item.look==='glossy-v1';
   const ember=item.look==='ember-v1';
   const frozen=item.look==='frozen-v1';
+  const green=item.look==='green-v1';
   const dynamic=glossy||ember||frozen;
   const t=clip(frame/Math.max(1,item.frames-1));
   const zoom=frozen?1.06+.055*t:dynamic?(item.motion===1?1.13-.075*t:1.055+.075*t):(blur?1.035:1);
   const pan=frozen?Math.sin(t*2.7+item.motion)*20:dynamic?(item.motion===2?(t-.5)*36:item.motion===3?(.5-t)*36:0):0;
+  // Green: brief, damped motion at cuts and actual detected musical accents.
+  const global=item.start+frame;
+  const beat=green?greenBeat(global,beats):0;
+  const cut=green?Math.max(Math.exp(-frame/3.5),item.transition?Math.exp(-Math.max(0,item.frames-1-frame)/2.8)*.72:0):0;
+  const impulse=green?Math.min(1,cut+beat*.38):0;
+  const greenZoom=1.09+(item.motion%2===0?.045*t:.045*(1-t))+.027*impulse;
+  const gx=Math.sin(frame*.052+item.motion*1.7)*11+Math.sin(frame*1.65)*10*impulse;
+  const gy=Math.cos(frame*.044+item.motion)*9+Math.cos(frame*1.2)*5*impulse;
+  const greenTransform='translate('+gx+'px,'+gy+'px) rotate('+(.28*Math.sin(frame*.065+item.motion)+.38*Math.sin(frame*1.3)*impulse)+'deg) scale('+greenZoom+')';
   return <AbsoluteFill style={{overflow:'hidden',backgroundColor:'#000'}}>
     <OffthreadVideo src={staticFile(item.file)} muted trimBefore={item.sourceFrame}
-      style={{width:'100%',height:'100%',objectFit:'cover',filter:frozen?'brightness(.78) contrast(1.05) blur('+Math.min(3,blur*.18)+'px)':dynamic?'none':'blur('+blur+'px)',transform:'translateX('+pan+'px) scale('+zoom+') scaleX('+(item.flip?-1:1)+')'}} />
+      style={{width:'100%',height:'100%',objectFit:'cover',filter:green?'grayscale(1) brightness(.91) blur('+(1.15+8.5*cut+1.6*beat)+'px)':frozen?'brightness(.78) contrast(1.05) blur('+Math.min(3,blur*.18)+'px)':dynamic?'none':'blur('+blur+'px)',transform:(green?greenTransform:'translateX('+pan+'px) scale('+zoom+')')+' scaleX('+(item.flip?-1:1)+')'}} />
   </AbsoluteFill>;
 };
 const Caption=({item,fontFamily,fontStyle,fontWeight})=>{
@@ -30,12 +40,38 @@ const Caption=({item,fontFamily,fontStyle,fontWeight})=>{
   const ember=item.look==='ember-v1';
   const t=item.enter?clip(f/Math.min(7,enter)):1;
   const ease=1-Math.pow(1-t,3);
-  const reveal=ember?{opacity:opacity*clip(t*2.7),filter:'blur('+ (6*Math.pow(1-t,2)) +'px)',clipPath:'inset('+ (48*(1-ease)) +'% -24px '+(48*(1-ease))+'% -24px)',transform:'translateY('+ (24*(1-ease)) +'px) scaleY('+(.88+.12*ease)+')'}:{opacity,transform:glossy?('translateY('+ (item.enter?18*(1-clip(f/enter)):0) +'px)'):'scale('+scale+')'};
+  const green=item.look==='green-v1';
+  const out=1-opacity;
+  const greenReveal={opacity:Math.min(1,ease*1.25)*opacity,filter:'blur('+(9*(1-ease)+4*out)+'px)',transform:'translateY('+(17*(1-ease)-6*out)+'px) scale('+(.975+.025*ease)+')',letterSpacing:0};
+  const reveal=green?greenReveal:ember?{opacity:opacity*clip(t*2.7),filter:'blur('+ (6*Math.pow(1-t,2)) +'px)',clipPath:'inset('+ (48*(1-ease)) +'% -24px '+(48*(1-ease))+'% -24px)',transform:'translateY('+ (24*(1-ease)) +'px) scaleY('+(.88+.12*ease)+')'}:{opacity,transform:glossy?('translateY('+ (item.enter?18*(1-clip(f/enter)):0) +'px)'):'scale('+scale+')'};
 
   return <AbsoluteFill style={{display:'flex',alignItems:'center',justifyContent:'center',pointerEvents:'none'}}>
     {item.image?<Img src={staticFile(item.image)} style={{position:'relative',left:item.x,top:item.y,width:item.imageWidth,height:item.imageHeight,...reveal}}/>:<div style={{position:'relative',left:item.x,top:item.y,maxWidth:'82%',whiteSpace:'pre-wrap',overflowWrap:'break-word',
       textAlign:'center',fontFamily,fontStyle,fontWeight,fontSynthesis:'none',fontSize:item.fontSize,lineHeight:1.12,color:item.color,
       textShadow:'3px 3px 0 rgba(0,0,0,0.65)',...reveal}}>{item.text}</div>}
+  </AbsoluteFill>;
+};
+// Smooth, sparse musical accents. Beats are saved in the project; no synthetic beat grid.
+function greenBeat(f,beats){
+  let lo=0,hi=beats.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(beats[mid]<=f)lo=mid+1;else hi=mid;}
+  if(!lo)return 0;
+  const age=f-beats[lo-1];
+  return age<8?Math.exp(-age/2.5):0;
+}
+const GreenPhantom=({videos,beats})=>{
+  const f=useCurrentFrame();
+  const v=videos.find(x=>x.start<=f&&f<x.start+x.frames);
+  const age=v?f-v.start:60;
+  const cut=Math.exp(-age/4);
+  const beat=greenBeat(f,beats);
+  const breathe=.5+.5*Math.sin(f/95);
+  const side=v&&v.motion%2===1?82:18;
+  return <AbsoluteFill style={{pointerEvents:'none',background:
+    'radial-gradient(ellipse 104% 62% at '+side+'% 10%,rgba(36,123,76,'+(.16+.045*breathe+.045*cut)+'),rgba(24,83,56,.08) 49%,transparent 100%),'+
+    'radial-gradient(ellipse 95% 35% at 75% 106%,rgba(40,112,68,.13),transparent 100%),'+
+    'radial-gradient(ellipse at 50% 47%,transparent 25%,rgba(0,0,0,.32) 100%)'}}>
+    <AbsoluteFill style={{background:'rgba(181,224,193,'+(.016*beat+.024*cut)+')',mixBlendMode:'screen'}}/>
   </AbsoluteFill>;
 };
 // Slow, deterministic warm haze, independent of captions and anchored to the portrait edges.
@@ -199,7 +235,7 @@ const verifyRenderedFont=(family,style,weight)=>{
     throw Error('Caption font renders identically to system fallback: '+family);
   }
 };
-const Movie=({videos,captions,audio,font,fontFamily='StudioCaptionExact',fontStyle='normal',fontWeight=600,sceneSeed=123,videoOnly=false})=>{
+const Movie=({videos,captions,audio,font,fontFamily='StudioCaptionExact',fontStyle='normal',fontWeight=600,sceneSeed=123,videoOnly=false,beats=[]})=>{
   const [handle]=useState(()=>delayRender('Loading exact local caption font'));
   useEffect(()=>{
     if(captions.length&&captions.every(c=>c.image)){continueRender(handle);return;}
@@ -221,7 +257,8 @@ const Movie=({videos,captions,audio,font,fontFamily='StudioCaptionExact',fontSty
   const {fps}=useVideoConfig();
   const motionCaptions=React.useMemo(()=>captions.map(c=>({...c,start:c.start*30/fps,frames:c.frames*30/fps})),[captions,fps]);
   return <AbsoluteFill style={{backgroundColor:'#000'}}>
-    {videos.some(v=>v.look==='frozen-v1')?<FrozenBackground videos={videos} captions={motionCaptions}/>:videos.map((v,i)=><Sequence key={i} from={v.start} durationInFrames={v.frames}><VideoLayer item={v} previousTransition={i?videos[i-1].transition:0}/></Sequence>)}
+    {videos.some(v=>v.look==='frozen-v1')?<FrozenBackground videos={videos} captions={motionCaptions}/>:videos.map((v,i)=><Sequence key={i} from={v.start} durationInFrames={v.frames}><VideoLayer item={v} beats={beats} previousTransition={i?videos[i-1].transition:0}/></Sequence>)}
+    {videos.some(v=>v.look==='green-v1')&&<GreenPhantom videos={videos} beats={beats}/>}
     {videos.some(v=>v.look==='ember-v1')&&<EmberHaze videos={videos}/>}
     {videos.some(v=>v.look==='frozen-v1')?<><FrozenAtmosphere captions={motionCaptions}/><SnowLayer seed={sceneSeed}/><FrozenMessages captions={motionCaptions} fontFamily={fontFamily} fontWeight={fontWeight}/><SnowLayer seed={sceneSeed} near/></>:captions.map((c,i)=><Sequence key={i} from={c.start} durationInFrames={c.frames}><Caption item={c} fontFamily={fontFamily} fontStyle={fontStyle} fontWeight={fontWeight}/></Sequence>)}
     {!videoOnly&&<Sequence from={audio.start} durationInFrames={audio.frames}><Audio src={staticFile(audio.file)} trimBefore={audio.sourceFrame} volume={audio.volume}/></Sequence>}

@@ -325,6 +325,7 @@ class DeliveryBatchWorker(QThread):
                 self.update.emit('Отгрузка: '+row['song'])
                 try:
                     if file_digest(row['path'])!=row.get('export_sha256'):raise ValueError('MP4 изменён после экспорта.')
+                    if row.get('engine','').endswith('-direct-original_mp3'):raise ValueError('Повторно экспортируй ролик с AAC.')
                     verify_mp4(row['path'],row['duration'],row.get('fps',30))
                     result=send_export(self.token,self.chats,row['path'],self.settings,row['account'],row['song'],self.update.emit,row.get('exported_at'),batch)
                     results.extend(row['song']+' · '+cid+': '+state for cid,state in result)
@@ -427,7 +428,7 @@ class SubtitleDialog(QDialog):
         split=horizontal(space=12);split.addWidget(self.table,1)
         side=panel();pv=vertical(side,8,(12,10,12,10));pv.addWidget(label('ПРЕДПРОСМОТР · 9:16','micro'))
         self.preview_account=QComboBox()
-        for key in ('1','2','3'):self.preview_account.addItem(account_name(SETTINGS,key),key)
+        for key in ('1','2','3','4'):self.preview_account.addItem(account_name(SETTINGS,key),key)
         pv.addWidget(self.preview_account);self.preview=PhrasePreview();pv.addWidget(self.preview,0,Qt.AlignHCenter)
         split.addWidget(side);l.addLayout(split,1)
         editor_actions=horizontal(space=9)
@@ -725,7 +726,7 @@ class ManualSongDialog(QDialog):
         split=horizontal(space=12);split.addWidget(self.table,1)
         side=panel();pv=vertical(side,8,(12,10,12,10));pv.addWidget(label('ПРЕДПРОСМОТР · 9:16','micro'))
         self.preview_account=QComboBox()
-        for key in ('1','2','3'):self.preview_account.addItem(account_name(SETTINGS,key),key)
+        for key in ('1','2','3','4'):self.preview_account.addItem(account_name(SETTINGS,key),key)
         pv.addWidget(self.preview_account);self.preview=PhrasePreview();pv.addWidget(self.preview,0,Qt.AlignHCenter)
         split.addWidget(side);layout.addLayout(split,1)
         actions=horizontal(space=8)
@@ -1118,14 +1119,14 @@ class MainWindow(QMainWindow):
         h=horizontal();h.addWidget(label('Песня','cardHeading'));h.addStretch();h.addWidget(btn('Из библиотеки','secondary',self.open_library));upl.addLayout(h)
         self.drop=DropZone();self.drop.chosen.connect(self.set_audio);upl.addWidget(self.drop)
         self.file_name=label('Песня ещё не выбрана','muted',True);upl.addWidget(self.file_name);l.addWidget(upload)
-        profiles=horizontal(space=12);self.counts={};self.profile_status={};self.account_titles={}
-        for a in ('1','2','3'):
+        profiles=QGridLayout();profiles.setSpacing(12);self.counts={};self.profile_status={};self.account_titles={}
+        for i,a in enumerate(('1','2','3','4')):
             c=panel();pl=vertical(c,9,(20,18,20,18));title=label(account_name(SETTINGS,a),'cardHeading',True);self.account_titles[a]=title;pl.addWidget(title)
             st=label('Проверка эталона…','muted',True);self.profile_status[a]=st;pl.addWidget(st)
             h=horizontal(space=8);h.addWidget(label('Роликов','muted'));h.addStretch()
             n=ProjectCount(1 if a=='1' else 0);self.counts[a]=n
             h.addWidget(n)
-            pl.addLayout(h);profiles.addWidget(c,1)
+            pl.addLayout(h);profiles.addWidget(c,i//2,i%2)
         l.addLayout(profiles)
         self.auto_export=QCheckBox('Автоэкспорт · 1080×1920 / 30–60 FPS')
         self.auto_export.setChecked(SETTINGS.get('auto_export',False));self.auto_export.toggled.connect(self.save_export_mode)
@@ -1312,7 +1313,7 @@ class MainWindow(QMainWindow):
         h=horizontal(space=8);h.addWidget(self.tg_file,1);h.addWidget(btn('Выбрать MP4','secondary',self.telegram_pick));cl.addLayout(h)
         self.tg_account=QComboBox()
         self.tg_account.setPlaceholderText('Выбери аккаунт')
-        for a in ('1','2','3'):self.tg_account.addItem(account_name(SETTINGS,a),a)
+        for a in ('1','2','3','4'):self.tg_account.addItem(account_name(SETTINGS,a),a)
         self.tg_account.setCurrentIndex(-1)
         cl.addWidget(self.tg_account)
         self.tg_song=QLineEdit();self.tg_song.setMaxLength(180);self.tg_song.setPlaceholderText('Название песни');cl.addWidget(self.tg_song)
@@ -1331,7 +1332,7 @@ class MainWindow(QMainWindow):
         filters=horizontal(space=8)
         self.export_search=QLineEdit();self.export_search.setPlaceholderText('Поиск песни или файла');filters.addWidget(self.export_search,1)
         self.export_filter=QComboBox();self.export_filter.addItem('Все аккаунты','')
-        for account in ('1','2','3'):self.export_filter.addItem(account_name(SETTINGS,account),account)
+        for account in ('1','2','3','4'):self.export_filter.addItem(account_name(SETTINGS,account),account)
         filters.addWidget(self.export_filter);rl.addLayout(filters)
         options=horizontal(space=8)
         self.export_state=QComboBox();self.export_state.addItem('Все ролики','');self.export_state.addItem('К отправке','ready');self.export_state.addItem('Отправленные','sent');self.export_state.addItem('Проверить отправку','pending')
@@ -1357,7 +1358,7 @@ class MainWindow(QMainWindow):
         from telegram_delivery import history_db
         from datetime import datetime
         self.export_location.setText(str(export_root(SETTINGS)))
-        for i,account in enumerate(('1','2','3'),1):self.export_filter.setItemText(i,account_name(SETTINGS,account))
+        for i,account in enumerate(('1','2','3','4'),1):self.export_filter.setItemText(i,account_name(SETTINGS,account))
         self.export_rows=[]
         states={}
         try:
@@ -1375,6 +1376,7 @@ class MainWindow(QMainWindow):
             except (OSError,ValueError,TypeError):continue
             sent=states.get((row['account'],row.get('export_sha256')), {})
             row['delivery_state']='sent' if ids and all(sent.get(chat)=='sent' for chat in ids) else 'pending' if any(x=='pending' for x in sent.values()) else 'ready'
+            if row.get('engine','').endswith('-direct-original_mp3'):row['delivery_state']='reexport'
             self.export_rows.append(row)
         self.export_rows.sort(key=lambda r:r['exported_at'],reverse=True)
         self.export_selected.intersection_update(r['path'] for r in self.export_rows if r['delivery_state']=='ready')
@@ -1404,14 +1406,14 @@ class MainWindow(QMainWindow):
             box=panel();v=vertical(box,8,(14,12,14,12));h=horizontal(space=9)
             check=QCheckBox();check.setChecked(row['path'] in self.export_selected);check.setEnabled(row['delivery_state']=='ready');check.setAccessibleName('Выбрать '+row['song'])
             check.toggled.connect(lambda on,p=row['path']:self.toggle_export_selection(p,on));h.addWidget(check,0,Qt.AlignTop)
-            mark=QLabel();mark.setPixmap(icon('projects',{'1':'#3478f6','2':'#9873df','3':'#73b9d9'}.get(row['account'],'#999999'),28).pixmap(28,28));h.addWidget(mark,0,Qt.AlignTop)
+            mark=QLabel();mark.setPixmap(icon('projects',{'1':'#3478f6','2':'#9873df','3':'#73b9d9','4':'#3aa66e'}.get(row['account'],'#999999'),28).pixmap(28,28));h.addWidget(mark,0,Qt.AlignTop)
             body=QWidget();b=vertical(body,4)
             title=label(row['song'],'cardHeading',True);title.setTextFormat(Qt.PlainText);b.addWidget(title)
             meta=label(account_name(SETTINGS,row['account'])+' · '+dt.strftime('%d.%m.%Y, %H:%M:%S'),'muted',True);b.addWidget(meta)
             filename=label(Path(row['path']).name,'muted',True);filename.setTextFormat(Qt.PlainText);filename.setToolTip(row['path']);b.addWidget(filename)
             h.addWidget(body,1);v.addLayout(h)
             actions=horizontal(space=8)
-            status={'ready':'К отправке','sent':'✓ Отправлено','pending':'Проверь Telegram'}[row['delivery_state']]
+            status={'ready':'К отправке','sent':'✓ Отправлено','pending':'Проверь Telegram','reexport':'Нужен повторный экспорт AAC'}[row['delivery_state']]
             actions.addWidget(label(status,'successBadge' if row['delivery_state']=='sent' else 'muted'),1)
             actions.addWidget(btn('Открыть MP4','secondary',lambda checked=False,p=row['path']:QDesktopServices.openUrl(QUrl.fromLocalFile(p))))
             actions.addWidget(btn('Папка','secondary',lambda checked=False,p=row['path']:QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(p).parent)))))
@@ -1446,7 +1448,7 @@ class MainWindow(QMainWindow):
 
     def telegram_preview(self,*args):
         account=self.tg_account.currentData()
-        if account not in ('1','2','3'):
+        if account not in ('1','2','3','4'):
             self.tg_preview.setText('Выбери аккаунт для этого ролика.');return
         self.tg_preview.setText(telegram_caption(SETTINGS,account,self.tg_song.text(),'номер_ролика',self.tg_file.text() or None))
 
@@ -1518,7 +1520,7 @@ class MainWindow(QMainWindow):
         except Exception:
             QMessageBox.warning(self,'ТикТок Завод','Укажи токен, Chat ID и готовый MP4.');return
         account=self.tg_account.currentData();song=self.tg_song.text().strip() or p.stem
-        if account not in ('1','2','3'):
+        if account not in ('1','2','3','4'):
             QMessageBox.warning(self,'ТикТок Завод','Выбери аккаунт для этого ролика.');return
         if QMessageBox.question(self,'Подтверждение отгрузки','Отправить файл '+p.name+'\nАккаунт: '+account_name(SETTINGS,account)+'\nПолучатели: '+', '.join(ids)+'?')!=QMessageBox.Yes:return
         self.telegram_controls(False);self.tg_status.setText('Отправляю готовый MP4…')
@@ -1546,7 +1548,8 @@ class MainWindow(QMainWindow):
         from studio_profiles import active_template
         for a,w in self.profile_status.items():
             self.account_titles[a].setText(account_name(SETTINGS,a))
-            if a=='3':w.setText('Frozen Memories · снег и 2.5D · 60 FPS')
+            if a=='4':w.setText('Green Phantom · ЧБ, зелёный свет и монтаж в ритм')
+            elif a=='3':w.setText('Frozen Memories · снег и 2.5D · 60 FPS')
             elif a=='2':w.setText('Ember Noir · ЧБ, дымка и динамичный монтаж')
             else:
                 try:active_template(a);w.setText('Эталон подключён')
@@ -1623,13 +1626,13 @@ class MainWindow(QMainWindow):
         local_template=card();lt=vertical(local_template,12,(23,20,23,20))
         lt.addWidget(label('ПРОФИЛИ АККАУНТОВ','micro'))
         self.account_inputs={}
-        for key in ('1','2','3'):
+        for key in ('1','2','3','4'):
             lt.addWidget(label('Название аккаунта '+key,'muted'))
             field=QLineEdit(account_name(SETTINGS,key));field.setMaxLength(40);self.account_inputs[key]=field;lt.addWidget(field)
         lt.addWidget(label('Отдельный профиль монтажа для каждого аккаунта: шрифт, позиция текста, анимации и переходы.','muted',True))
         lt.addWidget(btn('Управление эталонами','primary',self.open_profiles))
         self.font_status={}
-        for account in ('1','2','3'):
+        for account in ('1','2','3','4'):
             row=horizontal(space=8);status=label(caption_font_status(account),'muted',True);self.font_status[account]=status
             row.addWidget(status,1);row.addWidget(btn('Импорт шрифта','secondary',lambda checked=False,key=account:self.pick_caption_font(key)));lt.addLayout(row)
         l.addWidget(local_template)
@@ -1641,11 +1644,10 @@ class MainWindow(QMainWindow):
         storage_export=card();el=vertical(storage_export,10,(23,20,23,20))
         el.addWidget(label('ЗВУК ПРИ ЭКСПОРТЕ','micro'))
         self.audio_mode=QComboBox()
-        self.audio_mode.addItem('Original MP3 · без перекодирования (тест TikTok)','original_mp3')
         self.audio_mode.addItem('AAC 320 кбит/с · FFmpeg','aac320')
-        self.audio_mode.setCurrentIndex(max(0,self.audio_mode.findData(SETTINGS.get('export_audio_mode','original_mp3'))))
+        self.audio_mode.setCurrentIndex(0)
         el.addWidget(self.audio_mode)
-        el.addWidget(label('MP3 сохраняется без изменения аудиопакетов. Если TikTok не принимает файл, выбери AAC 320.','muted',True))
+        el.addWidget(label('AAC-LC, стерео, 320 кбит/с. Совместимый звук для телефона. Старые ролики с MP3 нужно повторно экспортировать.','muted',True))
         el.addWidget(label('ПАПКА ЭКСПОРТА MP4','micro'))
         self.export_folder=QLineEdit(SETTINGS.get('export_root',''))
         self.export_folder.setPlaceholderText('По умолчанию: AppData / CapCutAutoEditor / exports')
@@ -1743,7 +1745,7 @@ class MainWindow(QMainWindow):
         elif index==7:
             self.projects_page=self.embed(7,ProjectsDialog(self,SETTINGS.get('media_root'),SETTINGS))
         if index==9:
-            for i,a in enumerate(('1','2','3')):self.tg_account.setItemText(i,account_name(SETTINGS,a))
+            for i,a in enumerate(('1','2','3','4')):self.tg_account.setItemText(i,account_name(SETTINGS,a))
             self.telegram_preview();self.refresh_export_list()
         self.pages.setCurrentIndex(index)
         self.breadcrumb.setText(self.TITLES[index])

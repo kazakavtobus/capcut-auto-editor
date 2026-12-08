@@ -64,6 +64,11 @@ def factory_project_root(settings):
 def reference_style(account):
     """Read the saved legacy style only as local data; no editor installation required."""
     account=str(account)
+    if account=='4':
+        return {'look':'green-v1','reference':[2700000,4800000,8200000,10600000,13200000,16400000,18500000,21500000],
+                'font':'SegoeUI-Regular.ttf','font_size':11.5,'color':'#ffffff','transform':{'x':0,'y':0},
+                'effects':[{'type':'brightness','value':-.075},{'type':'contrast','value':.12}],
+                'transition':200000,'animations':[{'type':'in','duration':230000},{'type':'out','duration':130000}]}
     if account=='3':
         return {'look':'frozen-v1','reference':[3200000,6800000,10200000,13800000,17500000,21100000,24500000],
                 'font':'SegoeUI-Semibold.ttf','font_size':10,'color':'#ffffff','transform':{'x':0,'y':0},
@@ -92,7 +97,7 @@ def reference_style(account):
     base['animations']=[{'type':a['type'],'duration':a['duration']} for rid in t.get('extra_material_refs',[]) for a in ref.get(rid,{}).get('animations',[]) if a.get('type') in ('in','out')]
     return base
 
-def build_factory(audio,videos,folder,name,bounds,rows,account,style):
+def build_factory(audio,videos,folder,name,bounds,rows,account,style,beats=()):
     """Build a self-contained timeline, compatible with existing local subtitle tools."""
     duration=media_info(audio,'audio')['duration'];folder=Path(folder);project=folder/name
     def uid():return uuid.uuid4().hex
@@ -126,6 +131,7 @@ def build_factory(audio,videos,folder,name,bounds,rows,account,style):
         if not tracks[1]['segments']:raise ValueError('Нет пригодных субтитров.')
         aid=add('audios',{'path':audio_file.name});tracks[2]['segments'].append(seg(aid,0,duration,volume=1))
         doc={'id':uid(),'name':name,'duration':duration,'format':'tiktok-factory-1','tracks':tracks,'materials':mats,'visual_profile':style.get('look','classic')}
+        if style.get('look')=='green-v1':doc['beat_times_us']=sorted({int(b) for b in beats if 0<=b<duration})
         (work/'draft_content.json').write_text(json.dumps(doc,ensure_ascii=False),encoding='utf-8')
         if project.exists():raise FileExistsError(project)
         # Move the complete local timeline atomically; no external editor paths.
@@ -181,7 +187,7 @@ def render_batch(audio,settings,counts,progress=None,library=None):
                 reused=sum(bool(r.get('recent_reuse')) for r in clips)
                 say(f'Подбор: {footage_count-reused} свежих, {reused} недавних футажей')
                 paths=prepare_cycle_files(clips,tmp,say,color=styles[account].get('look')=='glossy-v1')
-                project,info=build_factory(audio,paths,folder,name,bounds,rows,account,styles[account])
+                project,info=build_factory(audio,paths,folder,name,bounds,rows,account,styles[account],beats=beats)
                 assets=project/'AutoAssets'
                 to_srt(rows,assets/'lyrics.srt')
                 (assets/'sources.json').write_text(json.dumps({'provider':'local','account':account,'account_name':label,'clips':[r['id'] for r in clips],'sequence':[clips[i%len(clips)]['id'] for i in range(len(bounds))]},ensure_ascii=False),encoding='utf-8')

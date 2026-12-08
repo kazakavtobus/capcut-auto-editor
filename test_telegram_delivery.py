@@ -10,6 +10,8 @@ class TelegramTests(unittest.TestCase):
         for tag in ('#UnisonMuz','#account1','#Песня_Мояпесня','#Ролик_abcdef123456'):self.assertIn(tag,text)
         self.assertIn('#Аккаунт2',t.caption({},'2','Песня','abc'))
         self.assertIn('#account3',t.caption({},'3','Песня','abc'))
+        self.assertIn('#account4',t.caption({},'4','Песня','abc'))
+        self.assertIn('#GreenMusic',t.caption({},'4','Песня','abc'))
         self.assertIn('❄️',t.caption({},'3','Песня','abc'))
         self.assertEqual(t.chat_ids('123, -100123 123'),['123','-100123'])
         with self.assertRaises(t.TelegramError):t.chat_ids('@unknown')

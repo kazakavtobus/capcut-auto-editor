@@ -85,16 +85,17 @@ def timeline(project):
     glossy=account=='2' and look=='glossy-v1'
     ember=account=='2' and look=='ember-v1'
     frozen=account=='3' and look=='frozen-v1'
-    expected,style=CAPTION_FONTS[account] if account in ('1','3') or ember else (LEGACY_VERDANA if glossy else LEGACY_ONEST,'normal')
-    if glossy or ember or frozen:
+    green=account=='4' and look=='green-v1'
+    expected,style=CAPTION_FONTS[account] if account in ('1','3','4') or ember else (LEGACY_VERDANA if glossy else LEGACY_ONEST,'normal')
+    if glossy or ember or frozen or green:
         for i,v in enumerate(videos):v.update(look=look,motion=i%4,lut=False,transition=min(v['transition'],round(fps/10)))
         for caption in captions:
             caption.update(look=look)
-            if ember or frozen:caption.update(x=0,y=0)
+            if ember or frozen or green:caption.update(x=0,y=0)
             if frozen:caption.update(fontSize=46.0)
     # Explicit per-account style takes priority over inconsistent CapCut metadata.
     for caption in captions:caption['italic']=style=='italic'
-    return dict(fps=fps,durationFrames=duration,videos=videos,captions=captions,audio=audio,fontName=expected,fontStyle=style,fontWeight=_font_signature(expected)[2],account=account,sceneSeed=int(hashlib.sha256(str(doc.get('id',project)).encode()).hexdigest()[:8],16))
+    return dict(fps=fps,beats=sorted({to_frame(b) for b in doc.get('beat_times_us',[]) if 0<=b<doc['duration']}) if green else [],durationFrames=duration,videos=videos,captions=captions,audio=audio,fontName=expected,fontStyle=style,fontWeight=_font_signature(expected)[2],account=account,sceneSeed=int(hashlib.sha256(str(doc.get('id',project)).encode()).hexdigest()[:8],16))
 
 LUT_DIR=APPDATA/'remotion'/'luts'
 CACHE_DIR=APPDATA/'remotion'/'clip-cache'
@@ -146,7 +147,7 @@ def find_lut(settings):
         except OSError:continue
     raise ExportError('Помести Clayton 33.CUBE в '+str(APPDATA/'remotion')+' или укажи путь remotion_lut в настройках.')
 
-CAPTION_FONTS={'1':('InterTight-SemiBoldItalic.ttf','italic'),'2':('RussoOne-Regular.ttf','normal'),'3':('SegoeUI-Semibold.ttf','normal')}
+CAPTION_FONTS={'1':('InterTight-SemiBoldItalic.ttf','italic'),'2':('RussoOne-Regular.ttf','normal'),'3':('SegoeUI-Semibold.ttf','normal'),'4':('SegoeUI-Regular.ttf','normal')}
 LEGACY_ONEST='Onest-SemiBold.ttf'
 LEGACY_VERDANA='Verdana-Bold.ttf'
 FONT_DIR=APPDATA/'remotion'/'fonts'
@@ -157,6 +158,7 @@ def _font_signature(name):
     if name==LEGACY_VERDANA:return 'verdana',False,700
     if name==CAPTION_FONTS['2'][0]:return 'russoone',False,400
     if name==CAPTION_FONTS['3'][0]:return 'segoeui',False,600
+    if name==CAPTION_FONTS['4'][0]:return 'segoeui',False,400
     raise ExportError('Неизвестный профиль шрифта: '+str(name))
 
 def _validate_font(path,name,text=''):
@@ -186,6 +188,7 @@ def _font_candidates(name):
     for root in roots:
         if name=='Verdana-Bold.ttf':yield root/'verdanab.ttf'
         if name=='SegoeUI-Semibold.ttf':yield root/'seguisb.ttf'
+        if name=='SegoeUI-Regular.ttf':yield root/'segoeui.ttf'
         for suffix in ('.ttf','.otf'):
             yield root/(Path(name).stem+suffix)
         try:
@@ -406,7 +409,7 @@ def stage_assets(plan,work,settings,progress=lambda _:None):
             if lut:filters+=',lut3d=file=lut.cube'
             filters+=f',eq=brightness={bright}:contrast={1+contrast}'
             if look=='glossy-v1':filters+= ':saturation=1.22,colorbalance=bs=.045:rs=-.025:bm=.025:rm=-.012,unsharp=5:5:.25:5:5:0'
-            if look in ('ember-v1','frozen-v1'):filters+= ':saturation=0'
+            if look in ('ember-v1','frozen-v1','green-v1'):filters+= ':saturation=0'
             # Preserve the five-second clip budget while varying the actual source playback speed.
             if look=='frozen-v1':filters+=",setpts=PTS-STARTPTS,setpts='PTS+0.38/TB*sin(2*PI*T/5)',fps=60,tpad=stop_mode=clone:stop_duration=0.15,trim=duration=5"
             filters+=',format=yuv420p'
@@ -442,9 +445,8 @@ def stage_assets(plan,work,settings,progress=lambda _:None):
     return manifest,public
 
 def audio_mode(settings):
-    mode=settings.get('export_audio_mode','original_mp3')
-    if mode not in ('original_mp3','aac320'):raise ExportError('Неизвестный режим экспорта звука.')
-    return mode
+    # Retire the incompatible experimental MP3-in-MP4 mode for production.
+    return 'aac320'
 
 def audio_packets(path):
     """Compare encoded MP3 payload, not the surrounding container or ID3 tags."""
@@ -463,13 +465,13 @@ def audio_packets(path):
     return codec,rate,channels,count,digest.hexdigest()
 
 def mux_original_audio(video,source,output,mode):
-    """No video re-encode, no audio filters, resampling, gain or speed changes."""
+    """Copy video unchanged; encode compatible AAC-LC stereo once, without gain or speed changes."""
     video,source,output=map(Path,(video,source,output))
     before=audio_packets(source)
     if mode=='original_mp3' and before[0] not in ('mp3','mp3float'):
         raise ExportError('Original MP3: нужен исходный MP3. Для других форматов выбери AAC 320 в настройках.')
     if mode not in ('original_mp3','aac320'):raise ExportError('Неизвестный режим экспорта звука.')
-    audio_args=['-c:a','copy'] if mode=='original_mp3' else ['-c:a','aac','-b:a','320k']
+    audio_args=['-c:a','copy'] if mode=='original_mp3' else ['-c:a','aac','-profile:a','aac_low','-b:a','320k','-ac','2','-ar',str(before[1] if before[1] in (44100,48000) else 44100),'-tag:a','mp4a']
     run_command([ffmpeg_exe(),'-hide_banner','-loglevel','error','-nostdin','-y','-i',video,'-i',source,
         '-map','0:v:0','-map','1:a:0','-c:v','copy',*audio_args,'-movflags','+faststart',output],output.parent)
     after=audio_packets(output)
@@ -477,7 +479,7 @@ def mux_original_audio(video,source,output,mode):
         if after[0] not in ('mp3','mp3float') or before[1:]!=after[1:]:
             output.unlink(missing_ok=True)
             raise ExportError('MP3 не совпал с исходной дорожкой после объединения. Экспорт остановлен.')
-    elif after[0]!='aac':
+    elif after[0]!='aac' or after[2]!=2 or after[1] not in (44100,48000):
         output.unlink(missing_ok=True)
         raise ExportError('Не удалось создать AAC-дорожку.')
     logging.getLogger('capcut_auto_editor').info('Audio mux: %s · %s Hz · %s channels · %s',mode,after[1],after[2],after[4])
@@ -525,6 +527,7 @@ def render_to_folder(project,folder,settings,node=None,progress=lambda _:None):
 def visual_engine(project):
     doc=json.loads((Path(project)/'draft_content.json').read_text(encoding='utf-8-sig'))
     look=doc.get('visual_profile')
+    if look=='green-v1':return 'remotion-green-phantom-v1'
     return 'remotion-frozen-motion-v3-60fps-a320' if look=='frozen-v1' else ('remotion-ember-compression-v2-a320' if look=='ember-v1' else 'remotion-factory-raster-v1-a320')
 
 def render_batch_background(projects,settings,progress=None):

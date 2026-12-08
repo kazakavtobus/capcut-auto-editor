@@ -94,3 +94,22 @@ info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams',
 assert len(info['streams'])==1 and info['streams'][0]['codec_type']=='video',info
 assert info['streams'][0]['avg_frame_rate']=='60/1',info
 print('Video-only composition validated:',output)
+
+# Green Music: 30 fps, two cuts, real beat-frame inputs, silent video render.
+plan.update(fps=30,durationFrames=30,beats=[0,7,15,23],videoOnly=True)
+for i,v in enumerate(plan['videos']):
+    v.update(look='green-v1',motion=i,start=i*15,frames=15,sourceFrame=i*15,transition=3 if not i else 0)
+plan['captions']=[dict(plan['captions'][0],start=i*15,frames=15,look='green-v1',enter=5,exit=3) for i in range(2)]
+plan['audio']['frames']=30
+manifest.write_text(json.dumps(plan,ensure_ascii=False),encoding='utf-8')
+output=work/'green.mp4'
+if runtime:
+    run(runtime/'node.exe',runtime/'render.cjs',manifest,public,output,'cpu','',runtime/'browser'/'chrome-headless-shell.exe')
+else:
+    run('node',ROOT/'assets'/'remotion'/'render.cjs',manifest,public,output,'cpu')
+info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(output)]))
+assert len(info['streams'])==1,info
+v=info['streams'][0]
+assert (v['width'],v['height'],v['avg_frame_rate'],v['pix_fmt'])==(1080,1920,'30/1','yuv420p'),v
+assert abs(float(info['format']['duration'])-1)<.15,info
+print('Green Music 30fps video validated:',output)

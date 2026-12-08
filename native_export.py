@@ -73,7 +73,7 @@ def project_info(path):
         raise ExportError('Сначала сохрани проверенные субтитры этой песни в библиотеке.')
     src=json.loads((p/'AutoAssets'/'sources.json').read_text(encoding='utf-8'))
     account=str(src.get('account',''))
-    if account not in ('1','2','3'):raise ExportError('Не определён аккаунт проекта.')
+    if account not in ('1','2','3','4'):raise ExportError('Не определён аккаунт проекта.')
     return {'project':str(p),'account':account,'song':Path(record.get('filename',audio.name)).stem,'duration':duration,'draft_sha256':hashlib.sha256(draft).hexdigest()}
 
 def verify_mp4(path,duration,expected_fps=30):
@@ -170,7 +170,7 @@ def file_digest(path):
 def receipt(project):
     try:
         r=json.loads((Path(project)/'AutoAssets'/'export.json').read_text(encoding='utf-8'))
-        if Path(r['path']).is_file() and r.get('account') in ('1','2','3') and isinstance(r.get('duration'),int):
+        if Path(r['path']).is_file() and r.get('account') in ('1','2','3','4') and isinstance(r.get('duration'),int):
             return r
     except (OSError,ValueError,KeyError,TypeError):pass
     return None

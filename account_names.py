@@ -2,7 +2,7 @@
 def account_name(settings,account):
     key=str(account)
     value=settings.get('account_'+key+'_name','')
-    return value.strip() if isinstance(value,str) and value.strip() else 'Аккаунт '+key
+    return value.strip() if isinstance(value,str) and value.strip() else ('Green Music' if key=='4' else 'Аккаунт '+key)
 
 def validate_account_name(value):
     value=value.strip()

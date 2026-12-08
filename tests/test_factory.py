@@ -102,7 +102,8 @@ class FactoryTests(unittest.TestCase):
             root=Path(temp);source=root/'song.mp3';video=root/'silent.mp4'
             ffmpeg(['-f','lavfi','-i','sine=frequency=440:sample_rate=44100:duration=1','-ac','2','-c:a','libmp3lame','-b:a','320k',source])
             ffmpeg(['-f','lavfi','-i','color=black:s=360x640:r=30:d=1','-an','-c:v','libx264','-pix_fmt','yuv420p',video])
-            self.assertEqual(audio_mode({}),'original_mp3')
+            self.assertEqual(audio_mode({}),'aac320')
+            self.assertEqual(audio_mode({'export_audio_mode':'original_mp3'}),'aac320')
             out=mux_original_audio(video,source,root/'original.mp4','original_mp3')
             self.assertEqual(audio_packets(source)[1:],audio_packets(out)[1:])
             self.assertIn(audio_packets(out)[0],('mp3','mp3float'))
@@ -111,5 +112,27 @@ class FactoryTests(unittest.TestCase):
             aac=mux_original_audio(video,source,root/'aac.mp4','aac320')
             self.assertEqual(audio_packets(aac)[0],'aac')
             self.assertEqual(audio_packets(aac)[1:3],(44100,2))
+    def test_green_profile_beats_font_and_timeline(self):
+        from remotion_export import find_font,stage_caption_font
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);audio=root/'song.mp3';audio.write_bytes(b'music')
+            source=root/'v.mp4';source.write_bytes(b'video')
+            with patch('studio_pipeline.media_info',return_value={'duration':5000000}):
+                project,_=build_factory(audio,[source],root,'green',[2700000,5000000],[(0,2000000,'Первая фраза'),(2000000,5000000,'Вторая фраза')],'4',reference_style('4'),beats=[500000,1000000,2000000,3000000])
+            (project/'AutoAssets'/'sources.json').write_text(json.dumps({'account':'4'}))
+            plan=timeline(project)
+            self.assertEqual(plan['account'],'4')
+            self.assertEqual(plan['fps'],30)
+            self.assertEqual(plan['beats'],[15,30,60,90])
+            self.assertEqual(plan['durationFrames'],150)
+            self.assertEqual(plan['fontName'],'SegoeUI-Regular.ttf')
+            self.assertEqual(plan['fontWeight'],400)
+            self.assertTrue(all(v['look']=='green-v1' and not v['lut'] for v in plan['videos']))
+            self.assertTrue(all(c['look']=='green-v1' and c['x']==0 and c['y']==0 for c in plan['captions']))
+            font=find_font(plan['fontName'],'Первая фраза')
+            staged,_=stage_caption_font(font,plan['fontName'],root)
+            img=raster_caption(plan['captions'][0],staged,None)
+            self.assertIsNotNone(img.getbbox())
+            self.assertEqual(img.getpixel((0,0))[3],0)
 if __name__=='__main__':unittest.main()
 
