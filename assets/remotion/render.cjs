@@ -26,7 +26,7 @@ function canUseNvenc(ffmpeg,mode,fps=30){
   try{
     console.log('STAGE: Запуск Chromium и загрузка композиции');
     const composition=await selectComposition({serveUrl,id:'StudioMovie',inputProps,browserExecutable});
-    const options={composition,serveUrl,inputProps,browserExecutable,codec:'h264',audioCodec:'aac',outputLocation:path.resolve(output),
+    const options={composition,serveUrl,inputProps,browserExecutable,codec:'h264',audioCodec:'aac',muted:inputProps.videoOnly===true,outputLocation:path.resolve(output),
       concurrency:mode==='cpu'?2:Math.max(2,Math.min(4,Math.floor(os.availableParallelism()/3))),videoBitrate:ember?emberMbps+'M':'10M',audioBitrate:'320k',pixelFormat:'yuv420p',
       ...(ember?{imageFormat:'png',x264Preset:'slow'}:{})};
     if(ember)console.log('STAGE: Ember Noir · PNG без потерь · H.264 x264 slow · '+emberMbps+' Мбит/с');

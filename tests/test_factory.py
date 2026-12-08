@@ -95,5 +95,21 @@ class FactoryTests(unittest.TestCase):
             img=raster_caption(plan['captions'][0],staged,None)
             self.assertIsNotNone(img.getbbox())
             self.assertEqual(img.getpixel((0,0))[3],0)
+    def test_original_mp3_mux_preserves_packets(self):
+        from remotion_export import audio_mode,audio_packets,mux_original_audio
+        from studio_media import ffmpeg
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);source=root/'song.mp3';video=root/'silent.mp4'
+            ffmpeg(['-f','lavfi','-i','sine=frequency=440:sample_rate=44100:duration=1','-ac','2','-c:a','libmp3lame','-b:a','320k',source])
+            ffmpeg(['-f','lavfi','-i','color=black:s=360x640:r=30:d=1','-an','-c:v','libx264','-pix_fmt','yuv420p',video])
+            self.assertEqual(audio_mode({}),'original_mp3')
+            out=mux_original_audio(video,source,root/'original.mp4','original_mp3')
+            self.assertEqual(audio_packets(source)[1:],audio_packets(out)[1:])
+            self.assertIn(audio_packets(out)[0],('mp3','mp3float'))
+            self.assertEqual(audio_packets(out)[1],44100)
+            self.assertEqual(audio_packets(out)[2],2)
+            aac=mux_original_audio(video,source,root/'aac.mp4','aac320')
+            self.assertEqual(audio_packets(aac)[0],'aac')
+            self.assertEqual(audio_packets(aac)[1:3],(44100,2))
 if __name__=='__main__':unittest.main()
 

@@ -1639,6 +1639,13 @@ class MainWindow(QMainWindow):
         sl.addWidget(self.media_root);sl.addWidget(btn('Выбрать папку медиатеки','secondary',self.pick_media_root))
         sl.addWidget(label('Другая папка создаёт отдельную базу и историю. Для переноса копируй всю медиатеку.','muted',True));l.addWidget(storage)
         storage_export=card();el=vertical(storage_export,10,(23,20,23,20))
+        el.addWidget(label('ЗВУК ПРИ ЭКСПОРТЕ','micro'))
+        self.audio_mode=QComboBox()
+        self.audio_mode.addItem('Original MP3 · без перекодирования (тест TikTok)','original_mp3')
+        self.audio_mode.addItem('AAC 320 кбит/с · FFmpeg','aac320')
+        self.audio_mode.setCurrentIndex(max(0,self.audio_mode.findData(SETTINGS.get('export_audio_mode','original_mp3'))))
+        el.addWidget(self.audio_mode)
+        el.addWidget(label('MP3 сохраняется без изменения аудиопакетов. Если TikTok не принимает файл, выбери AAC 320.','muted',True))
         el.addWidget(label('ПАПКА ЭКСПОРТА MP4','micro'))
         self.export_folder=QLineEdit(SETTINGS.get('export_root',''))
         self.export_folder.setPlaceholderText('По умолчанию: AppData / CapCutAutoEditor / exports')
@@ -1816,7 +1823,7 @@ class MainWindow(QMainWindow):
         for a,name in names.items():SETTINGS['account_'+a+'_name']=name
         SETTINGS.update({'provider':'local','api_key':'','factory_projects_folder':p,
                          'media_root':self.media_root.text().strip(),'export_root':self.export_folder.text().strip(),'theme':'dark' if self.theme.currentIndex() else 'light',
-                         'whisper_model':self.model.currentText(),
+                         'whisper_model':self.model.currentText(),'export_audio_mode':self.audio_mode.currentData(),
                          'separate_vocals':self.demucs.isChecked()})
         save_settings(SETTINGS)
         if previous_root!=SETTINGS.get('media_root',''):

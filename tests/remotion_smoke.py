@@ -81,3 +81,16 @@ with av.open(str(output)) as container:
 assert count==60,count
 assert (decoded[16]!=decoded[30]).any(), 'Frozen scene must advance across the phrase change'
 assert (decoded[30]!=decoded[31]).any(), 'Adjacent 60fps animation frames must differ'
+
+# Exercise the exact video-only branch used by direct audio muxing.
+plan['videoOnly']=True
+manifest.write_text(json.dumps(plan,ensure_ascii=False),encoding='utf-8')
+output=work/'video-only.mp4'
+if runtime:
+    run(runtime/'node.exe',runtime/'render.cjs',manifest,public,output,'cpu','',runtime/'browser'/'chrome-headless-shell.exe')
+else:
+    run('node',ROOT/'assets'/'remotion'/'render.cjs',manifest,public,output,'cpu')
+info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(output)]))
+assert len(info['streams'])==1 and info['streams'][0]['codec_type']=='video',info
+assert info['streams'][0]['avg_frame_rate']=='60/1',info
+print('Video-only composition validated:',output)

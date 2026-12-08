@@ -199,7 +199,7 @@ const verifyRenderedFont=(family,style,weight)=>{
     throw Error('Caption font renders identically to system fallback: '+family);
   }
 };
-const Movie=({videos,captions,audio,font,fontFamily='StudioCaptionExact',fontStyle='normal',fontWeight=600,sceneSeed=123})=>{
+const Movie=({videos,captions,audio,font,fontFamily='StudioCaptionExact',fontStyle='normal',fontWeight=600,sceneSeed=123,videoOnly=false})=>{
   const [handle]=useState(()=>delayRender('Loading exact local caption font'));
   useEffect(()=>{
     if(captions.length&&captions.every(c=>c.image)){continueRender(handle);return;}
@@ -224,7 +224,7 @@ const Movie=({videos,captions,audio,font,fontFamily='StudioCaptionExact',fontSty
     {videos.some(v=>v.look==='frozen-v1')?<FrozenBackground videos={videos} captions={motionCaptions}/>:videos.map((v,i)=><Sequence key={i} from={v.start} durationInFrames={v.frames}><VideoLayer item={v} previousTransition={i?videos[i-1].transition:0}/></Sequence>)}
     {videos.some(v=>v.look==='ember-v1')&&<EmberHaze videos={videos}/>}
     {videos.some(v=>v.look==='frozen-v1')?<><FrozenAtmosphere captions={motionCaptions}/><SnowLayer seed={sceneSeed}/><FrozenMessages captions={motionCaptions} fontFamily={fontFamily} fontWeight={fontWeight}/><SnowLayer seed={sceneSeed} near/></>:captions.map((c,i)=><Sequence key={i} from={c.start} durationInFrames={c.frames}><Caption item={c} fontFamily={fontFamily} fontStyle={fontStyle} fontWeight={fontWeight}/></Sequence>)}
-    <Sequence from={audio.start} durationInFrames={audio.frames}><Audio src={staticFile(audio.file)} trimBefore={audio.sourceFrame} volume={audio.volume}/></Sequence>
+    {!videoOnly&&<Sequence from={audio.start} durationInFrames={audio.frames}><Audio src={staticFile(audio.file)} trimBefore={audio.sourceFrame} volume={audio.volume}/></Sequence>}
   </AbsoluteFill>;
 };
 const Root=()=> <Composition id="StudioMovie" component={Movie} width={1080} height={1920} fps={30} durationInFrames={30}

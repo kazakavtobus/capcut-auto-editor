@@ -3,7 +3,7 @@ import json, os, shutil, subprocess, sys, tempfile, queue, threading, time, logg
 from collections import deque
 from pathlib import Path
 from song_library import APPDATA
-from native_export import ExportError, export_batch, export_one
+from native_export import ExportError, export_batch, export_one, receipt, file_digest, verify_mp4
 from builder import media_info
 
 FPS=30
@@ -441,21 +441,91 @@ def stage_assets(plan,work,settings,progress=lambda _:None):
     manifest=work/'manifest.json';manifest.write_text(json.dumps(plan,ensure_ascii=False),encoding='utf-8')
     return manifest,public
 
+def audio_mode(settings):
+    mode=settings.get('export_audio_mode','original_mp3')
+    if mode not in ('original_mp3','aac320'):raise ExportError('Неизвестный режим экспорта звука.')
+    return mode
+
+def audio_packets(path):
+    """Compare encoded MP3 payload, not the surrounding container or ID3 tags."""
+    import av
+    digest=hashlib.sha256();count=0
+    with av.open(str(path)) as container:
+        if not container.streams.audio:raise ExportError('В исходном файле нет музыки.')
+        stream=container.streams.audio[0]
+        codec=stream.codec_context.name
+        rate=stream.codec_context.sample_rate
+        channels=stream.codec_context.channels
+        for packet in container.demux(stream):
+            if packet.size:
+                digest.update(bytes(packet));count+=1
+    if not count:raise ExportError('Аудиодорожка пуста.')
+    return codec,rate,channels,count,digest.hexdigest()
+
+def mux_original_audio(video,source,output,mode):
+    """No video re-encode, no audio filters, resampling, gain or speed changes."""
+    video,source,output=map(Path,(video,source,output))
+    before=audio_packets(source)
+    if mode=='original_mp3' and before[0] not in ('mp3','mp3float'):
+        raise ExportError('Original MP3: нужен исходный MP3. Для других форматов выбери AAC 320 в настройках.')
+    if mode not in ('original_mp3','aac320'):raise ExportError('Неизвестный режим экспорта звука.')
+    audio_args=['-c:a','copy'] if mode=='original_mp3' else ['-c:a','aac','-b:a','320k']
+    run_command([ffmpeg_exe(),'-hide_banner','-loglevel','error','-nostdin','-y','-i',video,'-i',source,
+        '-map','0:v:0','-map','1:a:0','-c:v','copy',*audio_args,'-movflags','+faststart',output],output.parent)
+    after=audio_packets(output)
+    if mode=='original_mp3':
+        if after[0] not in ('mp3','mp3float') or before[1:]!=after[1:]:
+            output.unlink(missing_ok=True)
+            raise ExportError('MP3 не совпал с исходной дорожкой после объединения. Экспорт остановлен.')
+    elif after[0]!='aac':
+        output.unlink(missing_ok=True)
+        raise ExportError('Не удалось создать AAC-дорожку.')
+    logging.getLogger('capcut_auto_editor').info('Audio mux: %s · %s Hz · %s channels · %s',mode,after[1],after[2],after[4])
+    return output
+
 def render_to_folder(project,folder,settings,node=None,progress=lambda _:None):
     node=node or prepare_runtime()
     progress('Remotion: читаю таймлайн проекта')
     plan=timeline(project)
+    mode=audio_mode(settings)
+    source=Path(plan['audio']['path'])
+    if plan['audio']['sourceFrame']!=0 or plan['audio']['volume']!=1:
+        raise ExportError('Прямой экспорт звука требует полной исходной дорожки без изменения громкости.')
+    if mode=='original_mp3' and audio_packets(source)[0] not in ('mp3','mp3float'):
+        raise ExportError('Для Original MP3 выбери MP3 или переключи режим на AAC 320.')
+    output=Path(folder)/'video.mp4'
+    # Reuse a verified previous export of this exact draft and visual engine.
+    old=receipt(project)
+    base=visual_engine(project)
+    draft_hash=file_digest(Path(project)/'draft_content.json')
+    if old and old.get('draft_sha256')==draft_hash and old.get('engine') in (base,base+'-direct-original_mp3',base+'-direct-aac320'):
+        try:
+            verify_mp4(old['path'],round(plan['durationFrames']*1_000_000/plan['fps']),plan['fps'])
+            reusable=file_digest(old['path'])==old.get('export_sha256')
+        except (OSError,ExportError):reusable=False
+        if reusable:
+            progress('FFmpeg: использую готовый видеоряд без повторного рендера')
+            mux_original_audio(old['path'],source,output,mode)
+            return
     with tempfile.TemporaryDirectory(prefix='remotion-',dir=folder) as tmp:
-        work=Path(tmp);manifest,public=stage_assets(plan,work,settings,progress)
-        output=Path(folder)/'video.mp4'
+        work=Path(tmp);plan['videoOnly']=True
+        manifest,public=stage_assets(plan,work,settings,progress)
+        silent=work/'video-only.mp4'
         runtime=bundled_runtime() or RUNTIME
         browser=runtime/'browser'/'chrome-headless-shell.exe'
-        args=[node,runtime/'render.cjs',manifest,public,output,'auto',ffmpeg_exe()]
+        args=[node,runtime/'render.cjs',manifest,public,silent,'auto',ffmpeg_exe()]
         if browser.is_file():args.append(browser)
         progress('Remotion: запуск движка и браузера')
         run_render_stream(args,runtime,progress)
+        progress('FFmpeg: добавляю исходную музыку · '+mode)
+        mux_original_audio(silent,source,output,mode)
         progress('Remotion: проверка готового MP4')
     if not output.is_file():raise ExportError('Remotion не создал MP4.')
+
+def visual_engine(project):
+    doc=json.loads((Path(project)/'draft_content.json').read_text(encoding='utf-8-sig'))
+    look=doc.get('visual_profile')
+    return 'remotion-frozen-motion-v3-60fps-a320' if look=='frozen-v1' else ('remotion-ember-compression-v2-a320' if look=='ember-v1' else 'remotion-factory-raster-v1-a320')
 
 def render_batch_background(projects,settings,progress=None):
     # The existing publisher validates MP4 and writes the same delivery receipts.
@@ -468,6 +538,6 @@ def render_batch_background(projects,settings,progress=None):
         def start(p,folder):render_to_folder(p,folder,config,node,progress or (lambda _:None))
         doc=json.loads((Path(project)/'draft_content.json').read_text(encoding='utf-8-sig'))
         frozen=doc.get('visual_profile')=='frozen-v1'
-        engine='remotion-frozen-motion-v3-60fps-a320' if frozen else ('remotion-ember-compression-v2-a320' if doc.get('visual_profile')=='ember-v1' else 'remotion-factory-raster-v1-a320')
+        engine=visual_engine(project)+'-direct-'+audio_mode(config)
         return export_one(project,config,start=start,engine=engine,fps=60 if frozen else 30)
     return export_batch(projects,settings,progress,exporter=exporter,close=lambda *a,**kw:None)
