@@ -16,7 +16,7 @@ import zipfile
 import shutil
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal, QPoint, QTimer, QUrl
+from PySide6.QtCore import Qt, QThread, Signal, QPoint, QTimer, QUrl, QDateTime
 from PySide6.QtGui import QFont, QColor, QIcon, QDesktopServices, QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton,
@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QMessageBox, QStackedWidget, QScrollArea,
     QTextEdit, QProgressBar, QGraphicsDropShadowEffect, QSizePolicy,
     QDialog, QTableWidget, QTableWidgetItem, QHeaderView, QDoubleSpinBox,
-    QAbstractItemView, QSizeGrip, QSpinBox, QAbstractSpinBox
+    QAbstractItemView, QSizeGrip, QSpinBox, QAbstractSpinBox, QMenu
 )
 from auto_pipeline import load_settings, save_settings
 from studio_media import MediaLibrary
@@ -32,6 +32,7 @@ from studio_pipeline import render_batch
 from studio_ui import MediaDialog, ProjectsDialog, ProfilesDialog, theme_style
 from desktop_ui import MediaPage, SongsPage, Ring, ProjectCount, icon, apply_appearance, panel
 from composition_preview import CompositionPreview
+from glass_ui import GlassBackdrop, AnimatedButton, AudioWave, Cover, SpacePlayback
 from account_names import account_name,validate_account_name
 from native_export import export_batch,receipt as export_receipt,verify_mp4,file_digest,export_root,activate_capcut_from_studio
 from export_names import manual_metadata
@@ -141,7 +142,7 @@ def card(glow=False):
 
 
 def btn(text, style='secondary', handler=None):
-    b=QPushButton(text)
+    b=AnimatedButton(text)
     b.setObjectName(style)
     b.setCursor(Qt.PointingHandCursor)
     if handler: b.clicked.connect(handler)
@@ -203,35 +204,45 @@ class TitleBar(QFrame):
 
 
 class DropZone(QFrame):
-    chosen = Signal(str)
-    def __init__(self):
-        super().__init__()
-        self.setObjectName('uploadZone')
-        self.setMinimumHeight(147)
-        self.setAcceptDrops(True)
-        l=vertical(self,7,(18,14,18,14))
-        l.setAlignment(Qt.AlignCenter)
-        ico=label('♫');ico.setAlignment(Qt.AlignCenter)
-        ico.setStyleSheet('font-size: 36px; color: #007aff;')
-        self.title=label('Перетащи песню сюда')
-        self.title.setAlignment(Qt.AlignCenter)
-        self.title.setStyleSheet('font-size: 19px; font-weight: 700;')
-        self.sub=label('MP3  ·  WAV  ·  M4A  ·  FLAC', 'muted')
-        self.sub.setAlignment(Qt.AlignCenter)
-        l.addWidget(ico);l.addWidget(self.title);l.addWidget(self.sub)
-        choose=btn('Выбрать файл','secondary',self.pick)
-        choose.setFixedWidth(158)
-        l.addWidget(choose,0,Qt.AlignHCenter)
-
+    chosen=Signal(str)
+    def __init__(self,library=None):
+        super().__init__();self.setObjectName('songStrip');self.setAcceptDrops(True);self.setMinimumHeight(88)
+        self.player=QMediaPlayer(self) if QMediaPlayer else None;self.audio_path=''
+        if self.player:
+            self.output=QAudioOutput(self);self.output.setVolume(.6);self.player.setAudioOutput(self.output)
+            self.player.positionChanged.connect(self.update_position);self.player.durationChanged.connect(self.update_position);self.player.playbackStateChanged.connect(self.update_play)
+        l=horizontal(self,13,(16,12,16,12))
+        self.play=btn('▶','songPlay',self.toggle);self.play.setFixedSize(48,48);self.play.setEnabled(False);self.play.setToolTip('Прослушать песню');l.addWidget(self.play)
+        box=vertical(space=4);self.title=label('Выбери песню','cardHeading');self.title.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        self.sub=label('Перетащи аудио или выбери файл','muted');self.sub.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred)
+        box.addWidget(self.title);box.addWidget(self.sub);l.addLayout(box,2)
+        self.wave=AudioWave(self);self.wave.seek.connect(self.seek);l.addWidget(self.wave,2)
+        self.library=btn('Из библиотеки','secondary',library);l.addWidget(self.library)
+        choose=btn('＋','secondary',self.pick);choose.setFixedSize(40,40);choose.setToolTip('Выбрать аудиофайл');l.addWidget(choose)
+    def set_track(self,path):
+        self.audio_path=str(path);self.title.setText(Path(path).stem);self.title.setToolTip(str(path));self.sub.setText('Готово к монтажу')
+        if self.player:
+            self.player.stop();self.player.setSource(QUrl.fromLocalFile(str(path)));self.play.setEnabled(True)
+        self.wave.load(path)
+    def toggle(self):
+        if not self.player or not self.audio_path:return
+        if self.player.playbackState()==QMediaPlayer.PlayingState:self.player.pause()
+        else:self.player.play()
+    def update_play(self,*_):
+        if self.player:self.play.setText('Ⅱ' if self.player.playbackState()==QMediaPlayer.PlayingState else '▶')
+    def update_position(self,*_):
+        if not self.player:return
+        dur=self.player.duration();pos=self.player.position();self.wave.set_fraction(pos/dur if dur else 0)
+        if dur>0:
+            clock=lambda n:f'{n//60000:02d}:{(n//1000)%60:02d}'
+            self.sub.setText(clock(pos)+' / '+clock(dur))
+    def seek(self,f):
+        if self.player and self.player.duration()>0:self.player.setPosition(round(self.player.duration()*f))
     def pick(self):
-        p,_=QFileDialog.getOpenFileName(self,'Выбрать песню', '',
-                    'Аудио (*.mp3 *.wav *.m4a *.flac *.ogg);;Все файлы (*)')
+        p,_=QFileDialog.getOpenFileName(self,'Выбрать песню','','Аудио (*.mp3 *.wav *.m4a *.flac *.ogg);;Все файлы (*)')
         if p:self.chosen.emit(p)
-
     def dragEnterEvent(self,event:QDragEnterEvent):
-        if event.mimeData().hasUrls() and any(x.isLocalFile() for x in event.mimeData().urls()):
-            event.acceptProposedAction()
-
+        if event.mimeData().hasUrls() and any(x.isLocalFile() for x in event.mimeData().urls()):event.acceptProposedAction()
     def dropEvent(self,event:QDropEvent):
         for u in event.mimeData().urls():
             p=u.toLocalFile()
@@ -406,7 +417,7 @@ class SubtitleDialog(QDialog):
         self.preview=label('Выдели строку для предпросмотра','cardHeading',True)
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumHeight(76)
-        self.preview.setStyleSheet('QLabel {background: #0A1325; border: 1px solid #45547C; border-radius: 16px; padding: 12px; color: #FFFFFF; font-size: 20px; font-weight: 700;}')
+        self.preview.setStyleSheet('QLabel {background: #1c1826; border: 1px solid #4d3e60; border-radius: 16px; padding: 12px; color: #FFFFFF; font-size: 20px; font-weight: 700;}')
         l.addWidget(self.preview)
         self.composition=CompositionPreview(self);l.addWidget(self.composition)
         self.wave=WaveformTimeline(self)
@@ -439,6 +450,8 @@ class SubtitleDialog(QDialog):
         l.addLayout(controls)
         note=label('Запятые в конце фраз удаляются автоматически. Перед сохранением закрой CapCut: изменяется только текстовая дорожка.','muted',True)
         l.addWidget(note)
+        self.space_playback=SpacePlayback(self,self.toggle_audio)
+        self.play_btn.setToolTip('Воспроизведение / пауза · Пробел')
         if project:self.open_project(Path(project))
 
     def browse(self):
@@ -715,6 +728,8 @@ class ManualSongDialog(QDialog):
         from PySide6.QtGui import QShortcut,QKeySequence
         self.tap_shortcut=QShortcut(QKeySequence('Return'),self)
         self.tap_shortcut.setEnabled(False);self.tap_shortcut.activated.connect(self.tap)
+        self.space_playback=SpacePlayback(self,self.play_pause)
+        self.play_button.setToolTip('Воспроизведение / пауза · Пробел')
         if audio and Path(audio).is_file():self.load_song(Path(audio))
 
     def start_tap(self):
@@ -997,22 +1012,22 @@ class MainWindow(QMainWindow):
     TITLES=['Монтаж','Настройки','О программе','Медиатека','Песни','Субтитры','Эталоны','Проекты','Обработка','Отгрузка']
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('CapCut Studio · '+VERSION)
-        self.setWindowIcon(icon('logo','#3478f6',32))
-        self.resize(1330,850);self.setMinimumSize(820,580)
+        self.setWindowTitle('ТикТок Завод · '+VERSION)
+        self.setWindowIcon(icon('logo','#b78ae5',32))
+        self.resize(1440,940);self.setMinimumSize(820,580)
         self.worker=None;self.login_worker=None;self.update_worker=None;self.telegram_worker=None;self.export_worker=None;self.pending_exports=[];self.retry_export_paths=[];self._auto_export_requested=False
         self.last_project=None;self.audio='';self._updating=False
         self.media_page=None;self.songs_page=None;self.subtitle_page=None;self.manual_page=None
         self.profiles_page=None;self.projects_page=None
-        outer=QWidget();outer.setObjectName('desktop');self.setCentralWidget(outer)
+        outer=GlassBackdrop();outer.setObjectName('desktop');self.setCentralWidget(outer)
         layout=horizontal(outer,0)
         self.sidebar=QFrame();self.sidebar.setObjectName('sidebar');self.sidebar.setFixedWidth(218);layout.addWidget(self.sidebar)
-        main=QWidget();layout.addWidget(main,1);mainlayout=vertical(main,0)
-        self.header=QFrame();self.header.setObjectName('topbar');self.header.setFixedHeight(65)
+        main=QWidget();main.setObjectName('page');layout.addWidget(main,1);mainlayout=vertical(main,0)
+        self.header=QFrame();self.header.setObjectName('topbar');self.header.setFixedHeight(48)
         top=horizontal(self.header,12,(24,10,24,10))
         self.breadcrumb=label('Монтаж','cardHeading');top.addWidget(self.breadcrumb);top.addStretch()
         self.header.status=label('Готово к работе','muted');top.addWidget(self.header.status)
-        self.ring=Ring();self.ring.set_value(0);top.addWidget(self.ring)
+        self.ring=Ring();self.ring.setFixedSize(32,32);self.ring.set_value(0);top.addWidget(self.ring)
         top.addWidget(btn('Обработка','secondary',lambda:self.change_page(8)))
         mainlayout.addWidget(self.header)
         self.pages=QStackedWidget();mainlayout.addWidget(self.pages,1)
@@ -1027,8 +1042,8 @@ class MainWindow(QMainWindow):
     def _make_nav(self):
         l=vertical(self.sidebar,6,(14,18,14,16))
         brand=horizontal(space=9)
-        glyph=QLabel();glyph.setPixmap(icon('logo','#3478f6',34).pixmap(34,34));brand.addWidget(glyph)
-        self.brand=label('Studio','cardHeading');brand.addWidget(self.brand);brand.addStretch();l.addLayout(brand)
+        glyph=QLabel();glyph.setPixmap(icon('logo','#b78ae5',34).pixmap(34,34));brand.addWidget(glyph)
+        self.brand=label('ТикТок Завод','cardHeading');brand.addWidget(self.brand);brand.addStretch();l.addLayout(brand)
         l.addSpacing(20)
         self.nav={};self.nav_data={}
         for title,index,key in [('Монтаж',0,'montage'),('Медиатека',3,'media'),('Песни',4,'songs'),('Субтитры',5,'captions'),('Эталоны',6,'profiles'),('Проекты',7,'projects'),('Отгрузка',9,'send'),('Обработка',8,'tasks'),('Настройки',1,'settings'),('О программе',2,'about')]:
@@ -1041,7 +1056,7 @@ class MainWindow(QMainWindow):
         self.refresh_icons()
 
     def refresh_icons(self):
-        color='#b7c0ce' if SETTINGS.get('theme')=='dark' else '#637083'
+        color='#c6bdcf' if SETTINGS.get('theme')=='dark' else '#637083'
         for i,b in self.nav.items():b.setIcon(icon(self.nav_data[i][1],color,20))
 
     def resizeEvent(self,event):
@@ -1052,48 +1067,113 @@ class MainWindow(QMainWindow):
         self.brand.setVisible(not compact);self.version_label.setVisible(not compact)
         self.theme_toggle.setText('' if compact else 'Сменить тему')
         for i,b in self.nav.items():b.setText('' if compact else self.nav_data[i][0])
+        if hasattr(self,'drop'):self.drop.wave.setVisible(self.width()>=1120)
+        if hasattr(self,'metric_strip'):self.metric_strip.setVisible(self.width()>=1100)
+        if hasattr(self,'hidden_note'):self.layout_accounts()
 
     def toggle_theme(self):
         self.theme.setCurrentIndex(0 if self.theme.currentIndex() else 1)
 
     def scroll_page(self):
-        page=QScrollArea();page.setObjectName('page');page.setWidgetResizable(True)
+        page=QScrollArea();page.setObjectName('page');page.setWidgetResizable(True);page.viewport().setObjectName('page')
         content=QWidget();content.setObjectName('page');page.setWidget(content)
         self.pages.addWidget(page);return content
 
     def _make_main_page(self):
-        content=self.scroll_page();l=vertical(content,18,(30,26,30,26))
-        l.addWidget(label('Новый монтаж','heading'))
-        l.addWidget(label('Свои материалы, два аккаунта, редактируемые проекты CapCut.','muted',True))
-        stats=horizontal(space=12)
-        for key,title in [('asset_metric','Фрагменты в базе'),('song_metric','Песни'),('project_metric','Проекты')]:
-            c=panel();cl=vertical(c,7,(18,16,18,16));cl.addWidget(label(title,'muted'))
-            value=label('—','metric');setattr(self,key,value);cl.addWidget(value);stats.addWidget(c,1)
-        l.addLayout(stats)
-        upload=panel();upl=vertical(upload,10,(20,18,20,18))
-        h=horizontal();h.addWidget(label('Песня','cardHeading'));h.addStretch();h.addWidget(btn('Из библиотеки','secondary',self.open_library));upl.addLayout(h)
-        self.drop=DropZone();self.drop.chosen.connect(self.set_audio);upl.addWidget(self.drop)
-        self.file_name=label('Песня ещё не выбрана','muted',True);upl.addWidget(self.file_name);l.addWidget(upload)
-        profiles=horizontal(space=12);self.counts={};self.profile_status={};self.account_titles={}
+        content=self.scroll_page();l=vertical(content,20,(32,24,32,28))
+        greeting=horizontal(space=14);intro=vertical(space=4)
+        intro.addWidget(label('Привет, Данил 👋','muted'))
+        intro.addWidget(label('Что сегодня монтируем?','hero',True))
+        intro.addWidget(label('Выбери песню и аккаунты — остальное сделает Завод.','muted',True))
+        greeting.addLayout(intro,1)
+        self.metric_strip=QFrame();self.metric_strip.setObjectName('metricStrip')
+        stats=horizontal(self.metric_strip,12,(12,8,12,8))
+        for key,title,glyph in [('asset_metric','Фрагменты','media'),('song_metric','Песни','songs'),('project_metric','Проекты','projects')]:
+            block=QWidget();block.setToolTip(title+' в локальной базе');bl=horizontal(block,5)
+            sym=QLabel();sym.setPixmap(icon(glyph,'#a78ebc',17).pixmap(17,17));bl.addWidget(sym)
+            value=label('—','tinyMetric');setattr(self,key,value);bl.addWidget(value);stats.addWidget(block)
+        greeting.addWidget(self.metric_strip,0,Qt.AlignTop);l.addLayout(greeting)
+        self.drop=DropZone(self.open_library);self.drop.chosen.connect(self.set_audio);l.addWidget(self.drop)
+        self.file_name=label('');self.file_name.hide();l.addWidget(self.file_name)
+        accounts=panel();accounts.setObjectName('glassPanel');al=vertical(accounts,12,(18,15,18,16))
+        h=horizontal();h.addWidget(label('Аккаунты для монтажа','cardHeading'));h.addStretch()
+        self.manage_accounts=btn('Управление  ⌄','quiet',self.account_menu);h.addWidget(self.manage_accounts);al.addLayout(h)
+        self.account_grid=QGridLayout();self.account_grid.setContentsMargins(0,0,0,0);self.account_grid.setSpacing(10);al.addLayout(self.account_grid)
+        self.counts={};self.profile_status={};self.account_titles={};self.account_cards={}
+        self.hidden_accounts={a for a in SETTINGS.get('montage_hidden_accounts',[]) if a in ('1','2')}
+        saved_counts=SETTINGS.get('montage_counts',{})
         for a in ('1','2'):
-            c=panel();pl=vertical(c,9,(20,18,20,18));title=label(account_name(SETTINGS,a),'cardHeading',True);self.account_titles[a]=title;pl.addWidget(title)
-            st=label('Проверка эталона…','muted',True);self.profile_status[a]=st;pl.addWidget(st)
-            h=horizontal(space=8);h.addWidget(label('Роликов','muted'));h.addStretch()
-            n=ProjectCount(1 if a=='1' else 0);self.counts[a]=n
-            h.addWidget(n)
-            pl.addLayout(h);profiles.addWidget(c,1)
-        l.addLayout(profiles)
-        self.auto_export=QCheckBox('Автоэкспорт CapCut · 1080×1920 / 30 FPS (экспериментально)')
-        self.auto_export.setChecked(SETTINGS.get('auto_export',False));self.auto_export.toggled.connect(self.save_export_mode)
-        l.addWidget(self.auto_export)
-        l.addWidget(label('Только для проверенных песен. После экспорта отправка требует подтверждения.','muted',True))
-        control=horizontal(space=10);self.build_btn=btn('Создать проект CapCut','primary',self.start);self.build_btn.setMinimumHeight(50);control.addWidget(self.build_btn,1)
-        self.project_btn=btn('Последний проект','secondary',self.open_project_folder);self.project_btn.setEnabled(False);control.addWidget(self.project_btn);l.addLayout(control)
-        self.stage=label('Ожидает запуска','muted');l.addWidget(self.stage)
-        self.status=label('Выбери песню и количество проектов.','muted',True);l.addWidget(self.status)
-        self.progress=QProgressBar();self.progress.setRange(0,100);self.progress.setValue(0);l.addWidget(self.progress)
-        for n in self.counts.values():n.valueChanged.connect(self.update_build_label)
-        l.addStretch()
+            c=QFrame();c.setObjectName('accountTile');cl=horizontal(c,10,(12,12,12,12))
+            title=label(account_name(SETTINGS,a),'cardHeading',True);self.account_titles[a]=title
+            st=label('Проверка эталона…','muted',True);self.profile_status[a]=st
+            avatar=label(account_name(SETTINGS,a)[:1].upper(),'accountAvatar');avatar.setAlignment(Qt.AlignCenter);avatar.setFixedSize(38,38);cl.addWidget(avatar)
+            c.avatar=avatar;stack=vertical(space=4);stack.addWidget(title);stack.addWidget(st);cl.addLayout(stack,1)
+            raw=saved_counts.get(a,1 if a=='1' else 0)
+            n=ProjectCount(raw if type(raw) is int else 0);self.counts[a]=n;cl.addWidget(n);self.account_cards[a]=c
+        self.hidden_note=label('','muted',True);al.addWidget(self.hidden_note)
+        l.addWidget(accounts);self.layout_accounts()
+        controls=QFrame();controls.setObjectName('actionStrip');h=horizontal(controls,12,(14,10,14,10))
+        self.auto_export=QCheckBox('Автоэкспорт');self.auto_export.setToolTip('1080×1920 / 30 FPS. Для проверенных песен. Отправка в Telegram — только после подтверждения.')
+        self.auto_export.setChecked(SETTINGS.get('auto_export',False));self.auto_export.toggled.connect(self.save_export_mode);h.addWidget(self.auto_export)
+        h.addStretch();self.project_btn=btn('Последний проект','secondary',self.open_project_folder);self.project_btn.setEnabled(False);h.addWidget(self.project_btn)
+        self.build_btn=btn('Создать проекты','primary',self.start);self.build_btn.setMinimumHeight(50);h.addWidget(self.build_btn,1);l.addWidget(controls)
+        self.activity=QFrame();self.activity.setObjectName('glassPanel');activity=vertical(self.activity,7,(14,11,14,11))
+        self.stage=label('Ожидает запуска','cardHeading');activity.addWidget(self.stage)
+        self.status=label('Выбери песню и количество проектов.','muted',True);activity.addWidget(self.status)
+        self.progress=QProgressBar();self.progress.setRange(0,100);self.progress.setValue(0);self.progress.setTextVisible(False);activity.addWidget(self.progress)
+        self.activity.hide();l.addWidget(self.activity)
+        h=horizontal();h.addWidget(label('Недавние проекты','sectionHeading'));h.addStretch();h.addWidget(btn('Все проекты  ↗','quiet',self.open_projects));l.addLayout(h)
+        self.recent_layout=horizontal(space=12);l.addLayout(self.recent_layout);l.addStretch()
+        for n in self.counts.values():n.valueChanged.connect(self.count_changed)
+        self.update_build_label()
+
+    def layout_accounts(self):
+        while self.account_grid.count():self.account_grid.takeAt(0)
+        active=[(a,c) for a,c in self.account_cards.items() if a not in self.hidden_accounts]
+        columns=2 if self.width()>=1210 and len(active)>1 else 1
+        self.account_grid.setColumnStretch(0,1);self.account_grid.setColumnStretch(1,1 if columns==2 else 0)
+        for a,c in self.account_cards.items():c.setVisible(a not in self.hidden_accounts)
+        for i,(a,c) in enumerate(active):self.account_grid.addWidget(c,i//columns,i%columns)
+        self.hidden_note.setVisible(bool(self.hidden_accounts));self.hidden_note.setText('Скрыто аккаунтов: '+str(len(self.hidden_accounts))+' · Верни их через «Управление».')
+        if hasattr(self,'build_btn'):self.update_build_label()
+
+    def account_menu(self):
+        if self.worker and self.worker.isRunning():return
+        menu=QMenu(self)
+        for a in self.account_cards:
+            action=menu.addAction(account_name(SETTINGS,a));action.setCheckable(True);action.setChecked(a not in self.hidden_accounts)
+            action.toggled.connect(lambda visible,key=a:self.set_account_visible(key,visible))
+        menu.addSeparator();menu.addAction('Настроить аккаунты',lambda:self.change_page(1))
+        menu.exec(self.manage_accounts.mapToGlobal(self.manage_accounts.rect().bottomLeft()))
+
+    def set_account_visible(self,key,visible):
+        if visible:self.hidden_accounts.discard(key)
+        else:self.hidden_accounts.add(key)
+        SETTINGS['montage_hidden_accounts']=sorted(self.hidden_accounts);save_settings(SETTINGS);self.layout_accounts()
+
+    def selected_counts(self):
+        return {a:n.value() if a not in self.hidden_accounts else 0 for a,n in self.counts.items()}
+
+    def count_changed(self,*args):
+        SETTINGS['montage_counts']={a:n.value() for a,n in self.counts.items()};save_settings(SETTINGS);self.update_build_label()
+
+    def refresh_recent(self,projects,clips):
+        while self.recent_layout.count():
+            item=self.recent_layout.takeAt(0)
+            if item.widget():item.widget().deleteLater()
+        import json
+        byid={r['id']:r for r in clips}
+        rows=[r for r in projects if Path(r['path']).is_dir()][:3]
+        if not rows:
+            self.recent_layout.addWidget(label('Здесь появятся твои первые проекты.','muted',True),1);return
+        for row in rows:
+            try:seq=json.loads(row.get('sequence') or '[]');preview=byid.get(seq[0],{}).get('preview','') if seq else ''
+            except (ValueError,TypeError,IndexError):preview=''
+            c=QFrame();c.setObjectName('recentCard');cl=vertical(c,6,(9,9,9,10));cl.addWidget(Cover(preview))
+            path=Path(row['path']);title=btn(path.name,'quiet',lambda _=False,p=path:QDesktopServices.openUrl(QUrl.fromLocalFile(str(p))))
+            title.setToolTip(str(path));title.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);cl.addWidget(title)
+            created=QDateTime.fromSecsSinceEpoch(int(row.get('created') or 0)).toString('dd.MM · HH:mm')
+            cl.addWidget(label(created,'muted'));self.recent_layout.addWidget(c,1)
 
     def save_export_mode(self,enabled):
         SETTINGS['auto_export']=bool(enabled);save_settings(SETTINGS)
@@ -1336,18 +1416,21 @@ class MainWindow(QMainWindow):
         self.tg_status.setText(msg)
 
     def update_build_label(self,*args):
-        if not (self.worker and self.worker.isRunning()):self.build_btn.setText('Создать проектов: '+str(sum(n.value() for n in self.counts.values())))
+        if not (self.worker and self.worker.isRunning()):self.build_btn.setText('Создать проектов: '+str(sum(self.selected_counts().values())))
 
     def refresh_dashboard(self):
         try:
             lib=MediaLibrary(SETTINGS.get('media_root') or None)
-            self.asset_metric.setText(str(sum(r['enabled'] for r in lib.clips())))
+            clips=lib.clips();projects=lib.projects()
+            self.asset_metric.setText(str(sum(r['enabled'] for r in clips)))
             self.song_metric.setText(str(len(list(SongLibrary().directory.glob('*.json')))))
-            self.project_metric.setText(str(len(lib.projects())))
+            self.project_metric.setText(str(len(projects)))
+            self.refresh_recent(projects,clips)
         except Exception:self.asset_metric.setText('—')
         from studio_profiles import active_template
         for a,w in self.profile_status.items():
             self.account_titles[a].setText(account_name(SETTINGS,a))
+            self.account_cards[a].avatar.setText(account_name(SETTINGS,a)[:1].upper())
             try:active_template(a);w.setText('Эталон подключён')
             except FileNotFoundError:w.setText('Нужно добавить эталон')
         self.update_build_label()
@@ -1502,6 +1585,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(500,QApplication.instance().quit)
 
     def change_page(self,index):
+        if self.pages.currentIndex()==0 and index!=0 and hasattr(self,'drop') and self.drop.player:self.drop.player.pause()
         if self.pages.currentIndex()==5 and index!=5:
             for editor in (self.manual_page,self.subtitle_page):
                 if editor:
@@ -1538,8 +1622,7 @@ class MainWindow(QMainWindow):
 
     def set_audio(self,p):
         self.audio=p
-        self.drop.title.setText(Path(p).stem[:65])
-        self.drop.sub.setText('Файл выбран  ·  '+Path(p).suffix.upper().strip('.'))
+        self.drop.set_track(p)
         self.file_name.setText(str(p))
         self.note('Загружен музыкальный файл. Готов к монтажу.')
 
@@ -1650,9 +1733,11 @@ class MainWindow(QMainWindow):
             if not record or not record.get('verified') or not record.get('rows'):
                 QMessageBox.information(self,'Проверь песню','Для автоэкспорта сначала сохрани проверенный текст и таймкоды в библиотеке. Можно отключить автоэкспорт для чернового монтажа.')
                 self.open_manual(self.audio);return
-        counts={a:n.value() for a,n in self.counts.items()}
+        counts=self.selected_counts()
         if not sum(counts.values()):
             QMessageBox.information(self,'Аккаунт','Выбери количество проектов.');return
+        if self.drop.player:self.drop.player.pause()
+        self.activity.show()
         self.build_btn.setText('◌   Создаю проекты…')
         self.build_btn.setProperty('working', True)
         self.build_btn.style().unpolish(self.build_btn)
@@ -1784,8 +1869,8 @@ def main():
     app.setFont(QFont('Inter Tight',10))
     apply_appearance(SETTINGS.get('theme')=='dark')
     window=MainWindow()
-    app.setWindowIcon(icon('logo','#3478f6',32))
-    window.setWindowIcon(icon('logo','#3478f6',32))
+    app.setWindowIcon(icon('logo','#b78ae5',32))
+    window.setWindowIcon(icon('logo','#b78ae5',32))
     window.show()
     return app.exec()
 
