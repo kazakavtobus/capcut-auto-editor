@@ -9,3 +9,9 @@ CREATE TABLE IF NOT EXISTS releases (
  lease_until INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS releases_due ON releases(notified,release_date,status);
+
+CREATE TABLE IF NOT EXISTS release_aliases (
+ message_id INTEGER PRIMARY KEY,
+ release_id INTEGER NOT NULL REFERENCES releases(message_id)
+);
+CREATE INDEX IF NOT EXISTS release_aliases_target ON release_aliases(release_id);

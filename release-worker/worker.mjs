@@ -47,9 +47,44 @@ async function tg(env,method,args) {
 const query=(env,sql,...args)=>env.DB.prepare(sql).bind(...args);
 const send=(env,text,extra={})=>tg(env,"sendMessage",{chat_id:env.CHAT_ID,text,...extra});
 const thread=m=>m?.is_topic_message?{message_thread_id:m.message_thread_id}:{};
+// Compare Unicode names without case, redundant whitespace or dash-style differences.
+export function releaseKey(title) {
+  return title.normalize("NFKC").toLocaleLowerCase("ru-RU").replace(/\s*[-–—]\s*/gu,"-").replace(/\s+/gu," ").trim();
+}
+export function sourceDate(msg) {
+  const timestamp=msg.forward_origin?.date ?? msg.forward_date ?? msg.date;
+  return localDate(timestamp*1000);
+}
+async function resolveMessage(env,id) {
+  const alias=await query(env,"SELECT release_id FROM release_aliases WHERE message_id=?",id).first();
+  return alias?.release_id ?? id;
+}
+async function sameRelease(env,name,date,exclude) {
+  const {results}=await query(env,"SELECT message_id,title FROM releases WHERE release_date=? ORDER BY message_id",date).all();
+  return results.find(row=>row.message_id!==exclude&&releaseKey(row.title)===releaseKey(name));
+}
+async function react(env,msg,emoji) {
+  await tg(env,"setMessageReaction",{chat_id:env.CHAT_ID,message_id:msg.message_id,reaction:[{type:"emoji",emoji}]}).catch(()=>{});
+}
 async function register(env,msg,date,name,updateId) {
-  const result=await query(env,"INSERT INTO releases (message_id,title,release_date,thread_id,source_update) VALUES (?,?,?,?,?) ON CONFLICT(message_id) DO UPDATE SET title=excluded.title,release_date=excluded.release_date,thread_id=excluded.thread_id,source_update=excluded.source_update,notified=CASE WHEN releases.release_date<>excluded.release_date THEN 0 ELSE releases.notified END,lease_until=CASE WHEN releases.release_date<>excluded.release_date THEN 0 ELSE releases.lease_until END WHERE excluded.source_update>releases.source_update",msg.message_id,name,date,msg.is_topic_message?msg.message_thread_id:null,updateId).run();
-  if(result.meta.changes) await tg(env,"setMessageReaction",{chat_id:env.CHAT_ID,message_id:msg.message_id,reaction:[{type:"emoji",emoji:"✅"}]}).catch(()=>{});
+  const id=await resolveMessage(env,msg.message_id);
+  const existing=await query(env,"SELECT message_id,source_update,release_date,title FROM releases WHERE message_id=?",id).first();
+  if(existing&&existing.source_update>=updateId)return "unchanged";
+  const duplicate=await sameRelease(env,name,date,id);
+  if(duplicate&&!existing){
+    // Retain a pointer for /status, /date and caption edits on forwarded copies.
+    await query(env,"INSERT INTO release_aliases (message_id,release_id) VALUES (?,?) ON CONFLICT(message_id) DO NOTHING",msg.message_id,duplicate.message_id).run();
+    await react(env,msg,"✅");
+    return "duplicate";
+  }
+  if(duplicate&&existing){
+    // Do not silently discard a distinct existing task or overwrite its status.
+    return "conflict";
+  }
+  // An alias updates the canonical task, keeping its original message and reminder status.
+  const result=await query(env,"INSERT INTO releases (message_id,title,release_date,thread_id,source_update) VALUES (?,?,?,?,?) ON CONFLICT(message_id) DO UPDATE SET title=excluded.title,release_date=excluded.release_date,thread_id=CASE WHEN ?=releases.message_id THEN excluded.thread_id ELSE releases.thread_id END,source_update=excluded.source_update,notified=CASE WHEN releases.release_date<>excluded.release_date THEN 0 ELSE releases.notified END,lease_until=CASE WHEN releases.release_date<>excluded.release_date THEN 0 ELSE releases.lease_until END WHERE excluded.source_update>releases.source_update",id,name,date,msg.is_topic_message?msg.message_thread_id:null,updateId,msg.message_id).run();
+  if(result.meta.changes) await react(env,msg,"✅");
+  return result.meta.changes?"saved":"unchanged";
 }
 async function list(env,msg,cmd) {
   const today=localDate(), tomorrow=shift(today,1);
@@ -85,25 +120,28 @@ async function message(env,msg,updateId,edited) {
       if(!original||!trackName(original))return send(env,"Ответь этой командой на исходное аудиосообщение.",thread(msg));
       if(cmd==="status"){
         if(!Object.hasOwn(labels,arg||""))return send(env,"Статусы: pending, working, done, cancelled.",thread(msg));
-        const r=await query(env,"UPDATE releases SET status=? WHERE message_id=?",arg,original.message_id).run();
+        const id=await resolveMessage(env,original.message_id);
+        const r=await query(env,"UPDATE releases SET status=? WHERE message_id=?",arg,id).run();
         return send(env,r.meta.changes?labels[arg]:"Трек ещё не зарегистрирован. Используй /add.",thread(msg));
       }
-      const date=parseDate(arg||original.caption,localDate());
+      const date=parseDate(arg||original.caption,arg?localDate():sourceDate(original));
       if(!date)return send(env,"Укажи корректную дату: /"+cmd+" 23.12.2026",thread(msg));
-      await register(env,original,date,trackName(original),updateId);
-      return send(env,"📅 "+trackName(original)+" — "+fmt(date),thread(msg));
+      const saved=await register(env,original,date,trackName(original),updateId);
+      if(saved==="conflict")return send(env,"Такой релиз уже существует. Дата не изменена, чтобы сохранить обе задачи.",thread(msg));
+      return send(env,(saved==="duplicate"?"✅ Уже в списке: ":"📅 ")+trackName(original)+" — "+fmt(date),thread(msg));
     }
     return;
   }
-  if(!brother(env,uid))return;
+  if(!brother(env,uid)&&!owner(env,uid))return;
   const name=trackName(msg);
   if(!name)return;
-  const date=parseDate(msg.caption,localDate(msg.date*1000));
+  const date=parseDate(msg.caption,sourceDate(msg));
   if(!date){
-    if(edited)return;
+    if(edited||owner(env,uid))return;
     return send(env,"Не смог определить дату релиза. Укажи её в подписи к аудио: 23.12 или 23.12.2026.",{...thread(msg),reply_parameters:{message_id:msg.message_id,allow_sending_without_reply:true}});
   }
-  await register(env,msg,date,name,updateId);
+  const saved=await register(env,msg,date,name,updateId);
+  if(saved==="conflict")await send(env,"Такой релиз уже существует. Дата не изменена, чтобы сохранить обе задачи.",{...thread(msg),reply_parameters:{message_id:msg.message_id,allow_sending_without_reply:true}});
 }
 async function callback(env,c) {
   if(!allowedChat(env,c.message?.chat?.id)||!owner(env,c.from?.id))return tg(env,"answerCallbackQuery",{callback_query_id:c.id,text:"Только владелец может менять статус."});
