@@ -25,3 +25,9 @@ CREATE TABLE IF NOT EXISTS release_album_items (
  source_update INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS release_album_items_group ON release_album_items(group_id);
+
+CREATE TABLE IF NOT EXISTS release_album_notices (
+ group_id TEXT PRIMARY KEY,
+ items_json TEXT NOT NULL,
+ notice_id INTEGER
+);

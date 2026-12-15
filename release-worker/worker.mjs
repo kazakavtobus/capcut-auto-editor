@@ -84,7 +84,7 @@ async function register(env,msg,date,name,updateId) {
   // An alias updates the canonical task, keeping its original message and reminder status.
   const result=await query(env,"INSERT INTO releases (message_id,title,release_date,thread_id,source_update) VALUES (?,?,?,?,?) ON CONFLICT(message_id) DO UPDATE SET title=excluded.title,release_date=excluded.release_date,thread_id=CASE WHEN ?=releases.message_id THEN excluded.thread_id ELSE releases.thread_id END,source_update=excluded.source_update,notified=CASE WHEN releases.release_date<>excluded.release_date THEN 0 ELSE releases.notified END,lease_until=CASE WHEN releases.release_date<>excluded.release_date THEN 0 ELSE releases.lease_until END WHERE excluded.source_update>releases.source_update",id,name,date,msg.is_topic_message?msg.message_thread_id:null,updateId,msg.message_id).run();
   if(result.meta.changes) await react(env,msg,"✅");
-  return result.meta.changes?"saved":"unchanged";
+  return result.meta.changes?(existing?"saved":"added"):"unchanged";
 }
 // Telegram delivers each album attachment as a separate update. Only one may have a caption.
 export function albumDates(rows) {
@@ -96,11 +96,61 @@ async function registerAlbum(env,msg,name,date,updateId) {
   await query(env,"INSERT INTO release_album_items (message_id,group_id,title,thread_id,explicit_date,source_update) VALUES (?,?,?,?,?,?) ON CONFLICT(message_id) DO UPDATE SET title=excluded.title,thread_id=excluded.thread_id,explicit_date=excluded.explicit_date,source_update=excluded.source_update WHERE excluded.source_update>release_album_items.source_update",msg.message_id,group,name,msg.is_topic_message?msg.message_thread_id:null,date,updateId).run();
   const {results}=await query(env,"SELECT * FROM release_album_items WHERE group_id=? ORDER BY message_id",group).all();
   const revision=Math.max(...results.map(r=>r.source_update));
+  const added=[];
   for(const item of albumDates(results)){
     if(!item.release_date)continue;
     const source={message_id:item.message_id,is_topic_message:item.thread_id!=null,message_thread_id:item.thread_id};
-    await register(env,source,item.release_date,item.title,revision);
+    const result=await register(env,source,item.release_date,item.title,revision);
+    if(result==="added")added.push({title:item.title,release_date:item.release_date});
   }
+  if(added.length)await albumConfirmation(env,msg,group,added);
+}
+export function renderAdded(rows) {
+  let text="<b>🏭 ТИКТОК ЗАВОД</b>\n<i>Новые релизы</i>\n\n<b>✅ Добавлено: "+rows.length+"</b>\n";
+  const sorted=[...rows].sort((a,b)=>a.release_date.localeCompare(b.release_date)||a.title.localeCompare(b.title,"ru"));
+  let date=null;
+  for(const row of sorted){
+    if(date!==row.release_date){date=row.release_date;text+="\n<b>📅 "+fmt(date)+"</b>\n";}
+    const track=displayTrack(row.title);
+    text+="• "+escapeHTML(track.name)+(track.version?" · <code>"+track.version+"</code>":"")+"\n";
+  }
+  return text+"\n<i>Напомню за день до релиза, с 10:00 МСК.</i>";
+}
+const addedKeyboard={inline_keyboard:[[{text:"📋 Открыть список релизов",callback_data:"list:releases:0"}]]};
+async function addedConfirmation(env,msg,rows){
+  return send(env,renderAdded(rows),{...thread(msg),parse_mode:"HTML",reply_markup:addedKeyboard});
+}
+async function albumConfirmation(env,msg,group,added){
+  // Accumulate new tasks and edit a single confirmation for the whole media group.
+  const prev=await query(env,"SELECT * FROM release_album_notices WHERE group_id=?",group).first();
+  const rows=[...(prev?JSON.parse(prev.items_json):[]),...added];
+  await query(env,"INSERT INTO release_album_notices (group_id,items_json) VALUES (?,?) ON CONFLICT(group_id) DO UPDATE SET items_json=excluded.items_json",group,JSON.stringify(rows)).run();
+  if(prev?.notice_id){
+    try{
+      await tg(env,"editMessageText",{chat_id:env.CHAT_ID,message_id:prev.notice_id,text:renderAdded(rows),parse_mode:"HTML",reply_markup:addedKeyboard});
+      return;
+    }catch(e){if(e.code!==400)throw e;}
+  }
+  const notice=await addedConfirmation(env,msg,rows);
+  await query(env,"UPDATE release_album_notices SET notice_id=? WHERE group_id=?",notice.message_id,group).run();
+}
+const shortcuts={"📋 Релизы":"releases","🔔 Завтра":"tomorrow","📅 7 дней":"week","⏰ Просрочено":"overdue","✅ Готово":"done","ℹ️ Помощь":"help"};
+const menuCommands=[
+  {command:"releases",description:"📋 Все предстоящие релизы"},
+  {command:"tomorrow",description:"🔔 Релизы на завтра"},
+  {command:"week",description:"📅 Релизы на 7 дней"},
+  {command:"overdue",description:"⏰ Просроченные задачи"},
+  {command:"done",description:"✅ Готовые видео"},
+  {command:"menu",description:"🎛 Показать постоянные кнопки"},
+  {command:"hidemenu",description:"Скрыть постоянные кнопки"},
+  {command:"add",description:"Добавить старый трек ответом на аудио"},
+  {command:"date",description:"Изменить дату ответом на аудио"},
+  {command:"status",description:"Изменить статус ответом на аудио"},
+  {command:"help",description:"ℹ️ Инструкция"}
+];
+async function showMenu(env,msg){
+  await tg(env,"setMyCommands",{scope:{type:"chat",chat_id:env.CHAT_ID},commands:menuCommands});
+  return send(env,"<b>🏭 ТИКТОК ЗАВОД</b>\n<i>Панель управления</i>\n\nКнопки теперь доступны внизу чата. Чтобы скрыть их, отправь /hidemenu. Команды также доступны через <code>/</code>.",{...thread(msg),parse_mode:"HTML",reply_markup:{keyboard:[["📋 Релизы","🔔 Завтра","📅 7 дней"],["⏰ Просрочено","✅ Готово","ℹ️ Помощь"]],resize_keyboard:true,is_persistent:true,input_field_placeholder:"Выбери раздел или напиши сообщение"}});
 }
 const LIST_PAGE=8;
 const views={releases:"Предстоящие релизы",tomorrow:"Релизы на завтра",week:"Ближайшие 7 дней",overdue:"Просроченные релизы",done:"Готовые видео"};
@@ -165,14 +215,17 @@ async function message(env,msg,updateId,edited) {
   if(!allowedChat(env,msg.chat?.id)||msg.from?.is_bot||!msg.from)return;
   const uid=msg.from.id;
   const text=(msg.text||"").trim();
-  const command=text.match(/^\/([a-z]+)(?:@[\w]+)?(?:\s+([\s\S]+))?$/i);
+  const shortcut=Object.hasOwn(shortcuts,text)?shortcuts[text]:null;
+  const command=shortcut?[text,shortcut]:text.match(/^\/([a-z]+)(?:@[\w]+)?(?:\s+([\s\S]+))?$/i);
   if(command&&!edited){
     const [,cmd,arg]=command;
     // IDs are only returned in the explicitly configured group.
     if(cmd==="id")return send(env,"Chat ID: "+msg.chat.id+"\nUser ID: "+uid,thread(msg));
     if(!owner(env,uid)&&!brother(env,uid))return;
+    if(cmd==="menu"||cmd==="start")return showMenu(env,msg);
+    if(cmd==="hidemenu")return send(env,"Кнопки скрыты. Вернуть: /menu.",{...thread(msg),reply_markup:{remove_keyboard:true}});
     if(["releases","tomorrow","week","overdue","done"].includes(cmd))return list(env,msg,cmd);
-    if(cmd==="help")return send(env,"🏭 ТИКТОК ЗАВОД\n/re​leases — предстоящие\n/tomorrow — завтра\n/week — 7 дней\n/overdue — просроченные\n/done — готовые\n/add 23.12 — ответом на старое аудио (только владелец)\n/date 23.12 — ответом на аудио, изменить дату\n/status done — ответом на аудио; pending, working, done, cancelled\n/id — идентификаторы".replace(/\u200b/g,""),thread(msg));
+    if(cmd==="help")return send(env,"🏭 ТИКТОК ЗАВОД\n/re​leases — предстоящие\n/tomorrow — завтра\n/week — 7 дней\n/overdue — просроченные\n/done — готовые\n/add 23.12 — ответом на старое аудио (только владелец)\n/date 23.12 — ответом на аудио, изменить дату\n/status done — ответом на аудио; pending, working, done, cancelled\n/menu — постоянные кнопки\n/hidemenu — скрыть кнопки\n/id — идентификаторы".replace(/\u200b/g,""),thread(msg));
     if(!owner(env,uid))return;
     const original=msg.reply_to_message;
     if(["add","date","status"].includes(cmd)){
@@ -201,6 +254,7 @@ async function message(env,msg,updateId,edited) {
     return send(env,"Не смог определить дату релиза. Укажи её в подписи к аудио: 23.12 или 23.12.2026.",{...thread(msg),reply_parameters:{message_id:msg.message_id,allow_sending_without_reply:true}});
   }
   const saved=await register(env,msg,date,name,updateId);
+  if(saved==="added")await addedConfirmation(env,msg,[{title:name,release_date:date}]);
   if(saved==="conflict")await send(env,"Такой релиз уже существует. Дата не изменена, чтобы сохранить обе задачи.",{...thread(msg),reply_parameters:{message_id:msg.message_id,allow_sending_without_reply:true}});
 }
 async function callback(env,c) {
@@ -240,7 +294,7 @@ export default {
   async fetch(req,env){
     const path=new URL(req.url).pathname;
     if(path==="/health"&&req.method==="GET")return new Response("OK");
-    if(path==="/version"&&req.method==="GET")return new Response("release-worker-list-v2");
+    if(path==="/version"&&req.method==="GET")return new Response("release-worker-menu-v3");
     if(path!=="/telegram"||req.method!=="POST")return new Response("Not found",{status:404});
     if(!env.WEBHOOK_SECRET||req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.WEBHOOK_SECRET)return new Response("Forbidden",{status:403});
     try{

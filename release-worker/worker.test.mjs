@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseDate,localDate,shift,trackName,releaseKey,sourceDate,albumDates,displayTrack,renderReleaseList} from "./worker.mjs";
+import {parseDate,localDate,shift,trackName,releaseKey,sourceDate,albumDates,displayTrack,renderReleaseList,renderAdded} from "./worker.mjs";
 test("release dates from chat and New Year",()=>{
  assert.equal(parseDate("23.12","2026-12-15"),"2026-12-23");
  assert.equal(parseDate("06.01","2026-12-15"),"2027-01-06");
@@ -47,4 +47,13 @@ test("release list presentation, escaping and version labels",()=>{
  assert.equal((html.match(/📅/g)||[]).length,1);
  assert.ok(html.includes("50%"));
  assert.ok(html.includes("<code>TT1</code>"));
+});
+
+test("confirmation groups by date, escapes HTML, includes version",()=>{
+ const html=renderAdded([{title:"Artist <X> (TT2)",release_date:"2026-12-28"},{title:"Artist & Y (TT1)",release_date:"2026-12-28"}]);
+ assert.ok(html.includes("Добавлено: 2"));
+ assert.ok(html.includes("Artist &lt;X&gt;"));
+ assert.ok(html.includes("Artist &amp; Y"));
+ assert.ok(html.includes("<code>TT2</code>"));
+ assert.equal((html.match(/📅/g)||[]).length,1);
 });
