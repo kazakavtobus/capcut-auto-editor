@@ -1,3 +1,4 @@
+param([switch]$Resume)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 function Invoke-Wrangler {
@@ -30,46 +31,71 @@ try {
     Write-Host ('Found bot: @' + $me.username)
     $info = Telegram 'getWebhookInfo'
     if ($info.url) { throw 'This bot already has an active webhook. Stop: replacing it could break another service. Inspect the existing webhook first.' }
-    $ids = @(([string]$saved.chats) -split '[,\s;]+' | Where-Object { $_ -match '^-\d+$' } | Select-Object -Unique)
-    if ($ids.Count -eq 1) {
-        $chat = $ids[0]
-        Write-Host ('Saved group Chat ID: ' + $chat)
-        if ((Read-Host 'Use this group? [Y/n]') -eq 'n') { $chat = Read-Id 'Group Chat ID' '^-\d+$' }
-    } else { $chat = Read-Id 'Group Chat ID (from TikTok Zavod settings)' '^-\d+$' }
-    Write-Host 'Make sure group privacy is disabled in BotFather. The bot must be in the group.'
-    Write-Host 'We will read pending Telegram updates to identify two users. Older tracks must be registered with /add later.'
-    if ((Read-Host 'Proceed? [y/N]') -ne 'y') { throw 'Setup cancelled.' }
-    $suffix = Get-Random -Minimum 100000 -Maximum 999999
-    $ownerCommand = "/setupowner$suffix@$($me.username)"
-    $brotherCommand = "/setupbrother$suffix@$($me.username)"
-    Write-Host "Send this command YOURSELF in the group: $ownerCommand"
-    Write-Host "Ask your BROTHER to send: $brotherCommand"
-    $ownerId = $null; $brotherId = $null; $offset = 0
-    while (-not $ownerId -or -not $brotherId) {
-        $updates = @(Telegram 'getUpdates' @{offset=$offset;timeout=15;limit=100;allowed_updates=@('message','edited_message','callback_query')})
-        foreach ($u in $updates) {
-            if ($null -eq $u) { continue }
-            $offset = [Math]::Max($offset, [long]$u.update_id + 1)
-            $m = $u.message
-            if (-not $m -or $m.from.is_bot -or [string]$m.chat.id -ne $chat) { continue }
-            if ($m.text -eq $ownerCommand) { $ownerId = [string]$m.from.id }
-            if ($m.text -eq $brotherCommand) { $brotherId = [string]$m.from.id }
+    if ($Resume) {
+        if (-not (Test-Path 'wrangler.local.toml')) { throw 'No saved setup found. Run setup.ps1 without -Resume.' }
+        $oldConfig = Get-Content -Raw -Encoding UTF8 'wrangler.local.toml'
+        $savedIds = @{}
+        foreach ($key in @('CHAT_ID','OWNER_ID','BROTHER_ID')) {
+            $match = [regex]::Match($oldConfig, ('(?m)^\s*' + $key + '\s*=\s*"(-?\d+)"\s*$'))
+            if (-not $match.Success) { throw ('Missing saved ' + $key + '. Run full setup.') }
+            $savedIds[$key] = $match.Groups[1].Value
         }
-        if ($ownerId -and $brotherId -and $ownerId -eq $brotherId) { throw 'Owner and brother must send their commands from different accounts. Restart setup.' }
+        $chat = $savedIds['CHAT_ID']; $ownerId = $savedIds['OWNER_ID']; $brotherId = $savedIds['BROTHER_ID']
+        if ($chat -notmatch '^-\d+$' -or $ownerId -notmatch '^\d+$' -or $brotherId -notmatch '^\d+$' -or $ownerId -eq $brotherId) { throw 'Saved Telegram IDs are invalid.' }
+        Write-Host 'Resuming with previously identified Telegram accounts.'
+    } else {
+        $ids = @(([string]$saved.chats) -split '[,\s;]+' | Where-Object { $_ -match '^-\d+$' } | Select-Object -Unique)
+        if ($ids.Count -eq 1) {
+            $chat = $ids[0]
+            Write-Host ('Saved group Chat ID: ' + $chat)
+            if ((Read-Host 'Use this group? [Y/n]') -eq 'n') { $chat = Read-Id 'Group Chat ID' '^-\d+$' }
+        } else { $chat = Read-Id 'Group Chat ID (from TikTok Zavod settings)' '^-\d+$' }
+        Write-Host 'Make sure group privacy is disabled in BotFather. The bot must be in the group.'
+        Write-Host 'We will read pending Telegram updates to identify two users. Older tracks must be registered with /add later.'
+        if ((Read-Host 'Proceed? [y/N]') -ne 'y') { throw 'Setup cancelled.' }
+        $suffix = Get-Random -Minimum 100000 -Maximum 999999
+        $ownerCommand = "/setupowner$suffix@$($me.username)"
+        $brotherCommand = "/setupbrother$suffix@$($me.username)"
+        Write-Host "Send this command YOURSELF in the group: $ownerCommand"
+        Write-Host "Ask your BROTHER to send: $brotherCommand"
+        $ownerId = $null; $brotherId = $null; $offset = 0
+        while (-not $ownerId -or -not $brotherId) {
+            $updates = @(Telegram 'getUpdates' @{offset=$offset;timeout=15;limit=100;allowed_updates=@('message','edited_message','callback_query')})
+            foreach ($u in $updates) {
+                if ($null -eq $u) { continue }
+                $offset = [Math]::Max($offset, [long]$u.update_id + 1)
+                $m = $u.message
+                if (-not $m -or $m.from.is_bot -or [string]$m.chat.id -ne $chat) { continue }
+                if ($m.text -eq $ownerCommand) { $ownerId = [string]$m.from.id }
+                if ($m.text -eq $brotherCommand) { $brotherId = [string]$m.from.id }
+            }
+            if ($ownerId -and $brotherId -and $ownerId -eq $brotherId) { throw 'Owner and brother must send their commands from different accounts. Restart setup.' }
+        }
+        Write-Host 'Both accounts identified.'
     }
-    Write-Host 'Both accounts identified.'
     Write-Host 'Log in to Cloudflare and keep the Workers Free plan. No paid plan is needed.'
-    Invoke-Wrangler login
+    if (-not $Resume) { Invoke-Wrangler login }
     $dbName = 'tiktok-zavod-releases'
-    $dbs = @(Invoke-Wrangler d1 list --json | Out-String | ConvertFrom-Json)
-    if (-not ($dbs | Where-Object { $_.name -eq $dbName })) {
-        Invoke-Wrangler d1 create $dbName --update-config=false
-        $dbs = @(Invoke-Wrangler d1 list --json | Out-String | ConvertFrom-Json)
+    function Find-ReleaseDatabase {
+        $raw = Invoke-Wrangler d1 list --json | Out-String
+        $parsed = ConvertFrom-Json -InputObject $raw
+        # Windows PowerShell 5.1 can emit the entire JSON array as one pipeline item.
+        # foreach enumerates the array directly rather than filtering a nested array.
+        foreach ($item in $parsed) {
+            if ($item.name -eq $dbName) { $item }
+        }
     }
-    $db = $dbs | Where-Object { $_.name -eq $dbName } | Select-Object -First 1
-    if (-not $db.uuid) { throw 'Could not identify D1 database.' }
+    $matches = @(Find-ReleaseDatabase)
+    if ($matches.Count -eq 0) {
+        Invoke-Wrangler d1 create $dbName --update-config=false
+        $matches = @(Find-ReleaseDatabase)
+    }
+    if ($matches.Count -ne 1) { throw 'Expected exactly one D1 database named tiktok-zavod-releases. Check Cloudflare D1.' }
+    $db = $matches[0]
+    $dbId = [string]$db.uuid
+    if ($dbId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { throw 'Invalid D1 database UUID. Check Cloudflare D1.' }
     $config = Get-Content -Raw -Encoding UTF8 'wrangler.toml'
-    $config = $config.Replace('REPLACE_WITH_D1_DATABASE_ID', [string]$db.uuid)
+    $config = $config.Replace('REPLACE_WITH_D1_DATABASE_ID', $dbId)
     $config += @"
 
 [vars]
