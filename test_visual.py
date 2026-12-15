@@ -53,7 +53,7 @@ class VisualTests(unittest.TestCase):
         # Replace before construction: QTimer captures the callback at startup.
         with patch.object(MainWindow,'initial_check',lambda self:None):
             w=MainWindow()
-        w.show();self.settle()
+        w.show();w.activateWindow();self.settle()
         w.change_page(1)
         w.account_inputs['1'].setText('Ночной Хулиган')
         w.account_inputs['2'].setText('Второй канал')
@@ -142,6 +142,9 @@ class VisualTests(unittest.TestCase):
                         w.media_page.search.setText('не существует');self.settle()
                         self.assertEqual(grid.count(),0);self.assertTrue(w.media_page.empty.isVisible())
                         w.media_page.search.clear();self.settle()
+                    if page==5:
+                        editor=w.subtitle_page;hits=[];editor.space_playback.action=lambda:hits.append(1)
+                        editor.table.setFocus();self.settle();QTest.keyClick(editor.table,Qt.Key_Space);self.assertEqual(hits,[1])
                     if page==1:
                         w.model.showPopup();self.settle()
                         self.assertTrue(w.model.view().isVisible())

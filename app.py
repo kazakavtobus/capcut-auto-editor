@@ -1414,7 +1414,13 @@ class MainWindow(QMainWindow):
         self.tg_status.setText(msg)
 
     def update_build_label(self,*args):
-        if not (self.worker and self.worker.isRunning()):self.build_btn.setText('Создать проектов: '+str(sum(self.selected_counts().values())))
+        counts=self.selected_counts()
+        for key,tile in self.account_cards.items():
+            active=counts[key]>0
+            if tile.property('active')!=active:
+                tile.setProperty('active',active);tile.style().unpolish(tile);tile.style().polish(tile);tile.update()
+        if not (self.worker and self.worker.isRunning()):
+            self.build_btn.setText('Создать проекты · '+str(sum(counts.values()))+'  →')
 
     def refresh_dashboard(self):
         try:
