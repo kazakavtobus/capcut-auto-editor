@@ -1057,7 +1057,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle('TikTok Factory · '+VERSION)
         self.setWindowFlags(self.windowFlags() | Qt.FramelessWindowHint)
-        self.setWindowIcon(icon('logo','#b78ae5',32))
+        self.setWindowIcon(QIcon(str(Path(__file__).resolve().parent/'assets'/'app_icon.ico')))
         self.resize(1440,940);self.setMinimumSize(820,580)
         self.worker=None;self.login_worker=None;self.update_worker=None;self.telegram_worker=None;self.export_worker=None;self.pending_exports=[];self.retry_export_paths=[];self._auto_export_requested=False
         self.last_project=None;self.audio='';self._updating=False
@@ -1068,14 +1068,13 @@ class MainWindow(QMainWindow):
         layout=horizontal(outer,10,(10,10,10,10))
         self.sidebar=GlassSurface();self.sidebar.setObjectName('sidebar');self.sidebar.setFixedWidth(238);layout.addWidget(self.sidebar)
         main=QWidget();main.setObjectName('page');layout.addWidget(main,1);mainlayout=vertical(main,0)
-        self.chrome=WindowChrome(self);mainlayout.addWidget(self.chrome)
+        self.header=WindowChrome(self);self.header.setFixedHeight(45);self.chrome=self.header
         self.edge_resize=EdgeResize(self)
-        self.header=QFrame();self.header.setObjectName('topbar');self.header.setFixedHeight(37)
-        top=horizontal(self.header,12,(24,2,24,2))
-        self.breadcrumb=label('Монтаж','cardHeading');top.addWidget(self.breadcrumb);top.addStretch()
-        self.header.status=label('Готово к работе','muted');top.addWidget(self.header.status)
-        self.ring=Ring();self.ring.setFixedSize(32,32);self.ring.set_value(0);top.addWidget(self.ring)
-        top.addWidget(btn('Обработка','quiet',lambda:self.change_page(8)))
+        top=self.header.controls
+        self.breadcrumb=label('Монтаж','cardHeading');top.insertWidget(0,self.breadcrumb)
+        self.header.status=label('Готово к работе','muted');top.insertWidget(2,self.header.status)
+        self.ring=Ring();self.ring.setFixedSize(26,26);self.ring.set_value(0);top.insertWidget(3,self.ring)
+        top.insertWidget(4,btn('Обработка','quiet',lambda:self.change_page(8)))
         self.ring.hide()
         mainlayout.addWidget(self.header)
         self.pages=QStackedWidget();mainlayout.addWidget(self.pages,1)
@@ -1112,7 +1111,7 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         if not hasattr(self,'nav'):return
         compact=self.width()<1050
-        self.sidebar.setFixedWidth(72 if compact else 240)
+        self.sidebar.setFixedWidth(72 if compact else 238)
         self.brand.setVisible(not compact);self.version_label.setVisible(not compact)
         self.theme_toggle.setText('' if compact else 'Сменить тему')
         for i,b in self.nav.items():b.setText('' if compact else self.nav_data[i][0])
@@ -1701,6 +1700,7 @@ class MainWindow(QMainWindow):
 
     def set_task(self,msg,percent=None):
         self.header.status.setText(msg[:65]);self.ring.set_value(percent)
+        self.ring.setVisible(percent is None or 0<percent<100)
         self.task_summary.setText(msg);self.log.append('• '+msg)
 
     def busy(self):
@@ -1744,62 +1744,35 @@ class MainWindow(QMainWindow):
         self.change_page(4)
 
     def _make_settings_page(self):
-        content=self.scroll_page();l=vertical(content,19,(29,28,29,25))
+        content=self.scroll_page();l=vertical(content,18,(30,22,30,25))
         l.addWidget(label('Настроим под тебя','hero'))
-        l.addWidget(label('Настрой один раз, затем загружай только песню.','muted'))
-        c=card();form=vertical(c,18,(23,24,23,24))
-        form.addWidget(label('ЛОКАЛЬНЫЕ ПРОЕКТЫ','micro'))
-        form.addWidget(label('Папка проектов TikTok Factory','cardHeading'))
-        pathrow=horizontal(space=8)
+        l.addWidget(label('Здесь всё, что нужно настроить один раз.','muted'))
+        storage=GlassSurface();storage.setObjectName('glassPanel');sl=vertical(storage,10,(18,15,18,16))
+        sl.addWidget(label('Где хранятся твои файлы','sectionHeading'))
         self.folder=QLineEdit(str(factory_project_root(SETTINGS)))
-        pathrow.addWidget(self.folder,1)
-        pathrow.addWidget(btn('Обзор','secondary',self.pick_folder))
-        form.addLayout(pathrow)
-        form.addWidget(label('КАЧЕСТВО СУБТИТРОВ','micro'))
-        self.model=QComboBox();self.model.addItems(['medium','large-v3'])
-        self.model.setCurrentText(SETTINGS.get('whisper_model','medium'))
-        form.addWidget(self.model)
-        self.demucs=QCheckBox('Дополнительно отделять вокал Demucs (если установлен)')
-        self.demucs.setChecked(SETTINGS.get('separate_vocals',False))
-        form.addWidget(self.demucs)
-        form.addWidget(label('Модель large-v3 точнее на некоторых песнях, но работает заметно дольше.','muted',True))
-        l.addWidget(c)
-        appearance=card();a=vertical(appearance,12,(23,20,23,20))
-        a.addWidget(label('ВНЕШНИЙ ВИД','micro'))
-        self.theme=QComboBox();self.theme.addItems(['Светлая','Тёмная'])
-        self.theme.setCurrentIndex(1 if SETTINGS.get('theme')=='dark' else 0)
-        self.theme.currentIndexChanged.connect(self.apply_theme);a.addWidget(self.theme);l.addWidget(appearance)
-        local_template=card();lt=vertical(local_template,12,(23,20,23,20))
-        lt.addWidget(label('ПРОФИЛИ АККАУНТОВ','micro'))
-        self.account_inputs={}
-        for key in ('1','2','3','4'):
-            lt.addWidget(label('Название аккаунта '+key,'muted'))
-            field=QLineEdit(account_name(SETTINGS,key));field.setMaxLength(40);self.account_inputs[key]=field;lt.addWidget(field)
-        lt.addWidget(label('Отдельный профиль монтажа для каждого аккаунта: шрифт, позиция текста, анимации и переходы.','muted',True))
-        lt.addWidget(btn('Управление эталонами','primary',self.open_profiles))
-        self.font_status={}
+        self.media_root=QLineEdit(SETTINGS.get('media_root',''));self.media_root.setPlaceholderText('Папка медиатеки по умолчанию')
+        self.export_folder=QLineEdit(SETTINGS.get('export_root',''));self.export_folder.setPlaceholderText('Папка экспорта по умолчанию')
+        for title,field,action,tip in [('Проекты',self.folder,self.pick_folder,'Папка новых проектов'),('Медиатека',self.media_root,self.pick_media_root,'Другая папка создаёт отдельную базу. Для переноса копируй всю медиатеку.'),('Готовые видео',self.export_folder,self.pick_export_folder,'Уже сохранённые видео не перемещаются.')]:
+            row=horizontal(space=10);name=label(title,'muted');name.setMinimumWidth(110);row.addWidget(name)
+            field.setToolTip(tip);row.addWidget(field,1);pick=btn('Обзор','secondary',action);pick.setToolTip(tip);row.addWidget(pick);sl.addLayout(row)
+        l.addWidget(storage)
+        options=GlassSurface();options.setObjectName('glassPanel');ol=vertical(options,10,(18,15,18,16));ol.addWidget(label('Монтаж и внешний вид','sectionHeading'))
+        self.model=QComboBox();self.model.addItems(['medium','large-v3']);self.model.setCurrentText(SETTINGS.get('whisper_model','medium'));self.model.setToolTip('large-v3 точнее на некоторых песнях, но работает дольше.')
+        self.theme=QComboBox();self.theme.addItems(['Светлая','Тёмная']);self.theme.setCurrentIndex(1 if SETTINGS.get('theme')=='dark' else 0);self.theme.currentIndexChanged.connect(self.apply_theme)
+        self.audio_mode=QComboBox();self.audio_mode.addItem('AAC 320 кбит/с · FFmpeg','aac320');self.audio_mode.setToolTip('AAC-LC, стерео, 320 кбит/с. Старые ролики с MP3 нужно повторно экспортировать.')
+        for title,field in [('Распознавание текста',self.model),('Тема',self.theme),('Звук при экспорте',self.audio_mode)]:
+            row=horizontal(space=12);row.addWidget(label(title,'muted'),1);field.setMinimumWidth(190);row.addWidget(field);ol.addLayout(row)
+        self.demucs=GlassSwitch('Отделять вокал (Demucs)');self.demucs.setChecked(SETTINGS.get('separate_vocals',False));self.demucs.setToolTip('Требуется установленный Demucs.');ol.addWidget(self.demucs)
+        l.addWidget(options)
+        local=GlassSurface();local.setObjectName('glassPanel');lt=vertical(local,10,(18,15,18,16));h=horizontal(space=8);h.addWidget(label('Твои аккаунты','sectionHeading'),1);h.addWidget(btn('Эталоны','quiet',self.open_profiles));lt.addLayout(h)
+        self.account_inputs={};self.font_status={}
         for account in ('1','2','3','4'):
-            row=horizontal(space=8);status=label(caption_font_status(account),'muted',True);self.font_status[account]=status
-            row.addWidget(status,1);row.addWidget(btn('Импорт шрифта','secondary',lambda checked=False,key=account:self.pick_caption_font(key)));lt.addLayout(row)
-        l.addWidget(local_template)
-        storage=card();sl=vertical(storage,10,(23,20,23,20))
-        sl.addWidget(label('ЛОКАЛЬНОЕ ХРАНИЛИЩЕ','micro'))
-        self.media_root=QLineEdit(SETTINGS.get('media_root',''));self.media_root.setPlaceholderText('По умолчанию: AppData / CapCutAutoEditor / studio')
-        sl.addWidget(self.media_root);sl.addWidget(btn('Выбрать папку медиатеки','secondary',self.pick_media_root))
-        sl.addWidget(label('Другая папка создаёт отдельную базу и историю. Для переноса копируй всю медиатеку.','muted',True));l.addWidget(storage)
-        storage_export=card();el=vertical(storage_export,10,(23,20,23,20))
-        el.addWidget(label('ЗВУК ПРИ ЭКСПОРТЕ','micro'))
-        self.audio_mode=QComboBox()
-        self.audio_mode.addItem('AAC 320 кбит/с · FFmpeg','aac320')
-        self.audio_mode.setCurrentIndex(0)
-        el.addWidget(self.audio_mode)
-        el.addWidget(label('AAC-LC, стерео, 320 кбит/с. Совместимый звук для телефона. Старые ролики с MP3 нужно повторно экспортировать.','muted',True))
-        el.addWidget(label('ПАПКА ЭКСПОРТА MP4','micro'))
-        self.export_folder=QLineEdit(SETTINGS.get('export_root',''))
-        self.export_folder.setPlaceholderText('По умолчанию: AppData / CapCutAutoEditor / exports')
-        el.addWidget(self.export_folder);el.addWidget(btn('Выбрать папку экспорта','secondary',self.pick_export_folder));el.addWidget(label('Все новые автоэкспорты сохраняются сюда с названием аккаунта и песни. Уже сохранённые файлы не перемещаются.','muted',True));l.addWidget(storage_export)
-        l.addWidget(btn('Сохранить настройки','primary',self.store_settings),0,Qt.AlignRight)
-        l.addStretch()
+            row=horizontal(space=10);row.addWidget(account_avatar(account,account_name(SETTINGS,account)))
+            field=QLineEdit(account_name(SETTINGS,account));field.setMaxLength(40);self.account_inputs[account]=field;row.addWidget(field,1)
+            status=label(caption_font_status(account),'muted',True);self.font_status[account]=status;row.addWidget(status,1)
+            row.addWidget(btn('Шрифт','quiet',lambda checked=False,key=account:self.pick_caption_font(key)));lt.addLayout(row)
+        l.addWidget(local)
+        l.addWidget(btn('Сохранить настройки','primary',self.store_settings),0,Qt.AlignRight);l.addStretch()
 
     def _make_about_page(self):
         content=self.scroll_page();l=vertical(content,16,(29,28,29,25))
@@ -1948,6 +1921,7 @@ class MainWindow(QMainWindow):
 
     def note(self,msg):
         self.status.setText(msg)
+        if self.activity.isHidden() and self.busy():self.activity.show()
         self.log.append('• '+msg)
         bar=self.log.verticalScrollBar();bar.setValue(bar.maximum())
 

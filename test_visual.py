@@ -72,6 +72,9 @@ class VisualTests(unittest.TestCase):
         self.assertEqual(w.account_titles['3'].text(),'Frozen Test')
         self.assertEqual(w.account_titles['4'].text(),'Green Music')
         self.assertEqual(set(w.counts),{'1','2','3','4'})
+        self.assertTrue(w.windowFlags()&Qt.FramelessWindowHint)
+        self.assertEqual(w.delivery_mode.currentIndex(),0)
+        self.assertTrue(w.connection_panel.isHidden());self.assertTrue(w.manual_delivery_panel.isHidden())
         w.change_page(6)
         self.assertEqual(w.profiles_page.titles['2'].text(),'Второй канал')
         # Choosing a new export must overwrite the previous song and infer account.
@@ -120,6 +123,7 @@ class VisualTests(unittest.TestCase):
                     if page==3:
                         grid=w.media_page.grid
                         self.assertEqual(grid.count(),6)
+                        self.assertTrue(w.media_page.search.isHidden());self.assertTrue(w.media_page.filter.isHidden())
                         grid.clearSelection();self.settle()
                         grid.scrollToItem(grid.item(0),QAbstractItemView.ScrollHint.PositionAtTop);self.settle()
                         rect=grid.visualItemRect(grid.item(0))

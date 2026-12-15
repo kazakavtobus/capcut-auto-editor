@@ -385,9 +385,18 @@ class SongsPage(QWidget):
         self.list=QListWidget();self.list.setObjectName('songList');self.list.viewport().setObjectName('workspaceViewport');self.list.setSpacing(6);l.addWidget(self.list,1)
         self.empty=label('Добавь песню или создай первый проект — текст появится здесь.','muted');self.empty.setWordWrap(True);l.addWidget(self.empty)
         h=QHBoxLayout();h.addStretch()
-        for title,fn,primary in [('Выбрать для монтажа',self.use,True),('Редактировать текст',self.edit,False),('Переименовать',self.rename,False),('Удалить запись',self.remove,False)]:
-            h.addWidget(button(title,fn,primary))
-        l.addLayout(h);self.search.textChanged.connect(self.refresh);self.list.itemDoubleClicked.connect(lambda _:self.use());self.list.itemSelectionChanged.connect(self.highlight);self.refresh()
+        more=button('',self.song_menu,glyph='more');more.setFixedWidth(42);more.setToolTip('Действия с песней');h.addWidget(more)
+        h.addWidget(button('Редактировать текст',self.edit,False,'captions'));h.addWidget(button('Выбрать для монтажа',self.use,True))
+        l.addLayout(h);self.search.textChanged.connect(self.refresh);self.list.itemDoubleClicked.connect(lambda _:self.use());self.list.itemSelectionChanged.connect(self.highlight)
+        self.list.setContextMenuPolicy(Qt.CustomContextMenu);self.list.customContextMenuRequested.connect(self.song_context);self.refresh()
+    def song_context(self,pos):
+        item=self.list.itemAt(pos)
+        if item:self.list.setCurrentItem(item);self.song_menu()
+    def song_menu(self):
+        if not self.selected():return
+        menu=QMenu(self);menu.addAction('Редактировать текст',self.edit);menu.addAction('Переименовать',self.rename);menu.addSeparator();menu.addAction('Удалить запись…',self.remove)
+        from PySide6.QtGui import QCursor
+        menu.exec(QCursor.pos())
     def refresh(self,*args):
         docs=[]
         for p in self.library.directory.glob('*.json'):
