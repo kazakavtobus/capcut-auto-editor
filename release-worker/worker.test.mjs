@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseDate,localDate,shift,trackName,releaseKey,sourceDate} from "./worker.mjs";
+import {parseDate,localDate,shift,trackName,releaseKey,sourceDate,albumDates} from "./worker.mjs";
 test("release dates from chat and New Year",()=>{
  assert.equal(parseDate("23.12","2026-12-15"),"2026-12-23");
  assert.equal(parseDate("06.01","2026-12-15"),"2027-01-06");
@@ -28,4 +28,12 @@ test("forwarded track name and original date",()=>{
  assert.equal(parseDate("23.12",sourceDate(msg)),"2026-12-23");
  assert.equal(parseDate("06.01",sourceDate(msg)),"2027-01-06");
  assert.equal(sourceDate({date:msg.date}),"2027-01-02");
+});
+
+test("album caption applies to all attachments in either order",()=>{
+ const a={message_id:1,explicit_date:null},b={message_id:2,explicit_date:"2026-12-28"},c={message_id:3,explicit_date:null};
+ assert.deepEqual(albumDates([a,b,c]).map(x=>x.release_date),Array(3).fill("2026-12-28"));
+ assert.deepEqual(albumDates([b,a,c]).map(x=>x.release_date),Array(3).fill("2026-12-28"));
+ assert.equal(albumDates([a,c])[0].release_date,null);
+ assert.equal(albumDates([a,b,{explicit_date:"2026-12-29"}])[0].release_date,null);
 });

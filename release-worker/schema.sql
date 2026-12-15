@@ -15,3 +15,13 @@ CREATE TABLE IF NOT EXISTS release_aliases (
  release_id INTEGER NOT NULL REFERENCES releases(message_id)
 );
 CREATE INDEX IF NOT EXISTS release_aliases_target ON release_aliases(release_id);
+
+CREATE TABLE IF NOT EXISTS release_album_items (
+ message_id INTEGER PRIMARY KEY,
+ group_id TEXT NOT NULL,
+ title TEXT NOT NULL,
+ thread_id INTEGER,
+ explicit_date TEXT,
+ source_update INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS release_album_items_group ON release_album_items(group_id);

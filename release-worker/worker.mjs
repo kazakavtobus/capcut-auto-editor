@@ -86,6 +86,22 @@ async function register(env,msg,date,name,updateId) {
   if(result.meta.changes) await react(env,msg,"✅");
   return result.meta.changes?"saved":"unchanged";
 }
+// Telegram delivers each album attachment as a separate update. Only one may have a caption.
+export function albumDates(rows) {
+  const dates=[...new Set(rows.map(r=>r.explicit_date).filter(Boolean))];
+  return rows.map(r=>({...r,release_date:r.explicit_date||(dates.length===1?dates[0]:null)}));
+}
+async function registerAlbum(env,msg,name,date,updateId) {
+  const group=String(msg.media_group_id);
+  await query(env,"INSERT INTO release_album_items (message_id,group_id,title,thread_id,explicit_date,source_update) VALUES (?,?,?,?,?,?) ON CONFLICT(message_id) DO UPDATE SET title=excluded.title,thread_id=excluded.thread_id,explicit_date=excluded.explicit_date,source_update=excluded.source_update WHERE excluded.source_update>release_album_items.source_update",msg.message_id,group,name,msg.is_topic_message?msg.message_thread_id:null,date,updateId).run();
+  const {results}=await query(env,"SELECT * FROM release_album_items WHERE group_id=? ORDER BY message_id",group).all();
+  const revision=Math.max(...results.map(r=>r.source_update));
+  for(const item of albumDates(results)){
+    if(!item.release_date)continue;
+    const source={message_id:item.message_id,is_topic_message:item.thread_id!=null,message_thread_id:item.thread_id};
+    await register(env,source,item.release_date,item.title,revision);
+  }
+}
 async function list(env,msg,cmd) {
   const today=localDate(), tomorrow=shift(today,1);
   const clauses={releases:["release_date>=? AND status NOT IN ('done','cancelled')",today],tomorrow:["release_date=? AND status<>'cancelled'",tomorrow],week:["release_date BETWEEN ? AND ? AND status<>'cancelled'",today,shift(today,6)],overdue:["release_date<? AND status NOT IN ('done','cancelled')",today],done:["status='done'"]};
@@ -136,6 +152,7 @@ async function message(env,msg,updateId,edited) {
   const name=trackName(msg);
   if(!name)return;
   const date=parseDate(msg.caption,sourceDate(msg));
+  if(msg.media_group_id){await registerAlbum(env,msg,name,date,updateId);return;}
   if(!date){
     if(edited||owner(env,uid))return;
     return send(env,"Не смог определить дату релиза. Укажи её в подписи к аудио: 23.12 или 23.12.2026.",{...thread(msg),reply_parameters:{message_id:msg.message_id,allow_sending_without_reply:true}});
@@ -174,6 +191,7 @@ export default {
   async fetch(req,env){
     const path=new URL(req.url).pathname;
     if(path==="/health"&&req.method==="GET")return new Response("OK");
+    if(path==="/version"&&req.method==="GET")return new Response("release-worker-albums-v1");
     if(path!=="/telegram"||req.method!=="POST")return new Response("Not found",{status:404});
     if(!env.WEBHOOK_SECRET||req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.WEBHOOK_SECRET)return new Response("Forbidden",{status:403});
     try{
