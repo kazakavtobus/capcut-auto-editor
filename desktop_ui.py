@@ -11,6 +11,7 @@ from PySide6.QtCore import QUrl
 from studio_media import MediaLibrary,CATEGORIES,MIN_FOOTAGE_US
 from studio_ui import theme_style,ImportWorker
 from song_library import SongLibrary,song_hash
+from glass_ui import AnimatedButton
 
 ICONS={
  'montage':'<rect x="3" y="5" width="18" height="15" rx="3"/><path d="m3 10 18 0M8 5l3 5m4-5 3 5"/>',
@@ -85,14 +86,14 @@ def apply_appearance(dark=False):
       QFrame#panel {{background:{surface};border:1px solid {'#343841' if dark else '#e4e7ed'};border-radius:15px;}}
       QFrame#panel[selected="true"] {{border:2px solid #3478f6;}}
       QScrollArea {{background:transparent;border:none;}}
-    """)
+    """+"\n      QLabel#hero {font-size:37px;font-weight:700;}\n      QLabel#sectionHeading {font-size:21px;font-weight:650;}\n      QLabel#tinyMetric {font-size:15px;font-weight:600;}\n      QLabel#accountAvatar {font-size:17px;font-weight:650;background:#e9e3ef;border-radius:12px;color:#74568a;}\n      QFrame#glassPanel,QFrame#songStrip,QFrame#actionStrip,QFrame#metricStrip,QFrame#recentCard,QFrame#accountTile {background:#ffffff;border:1px solid #e6e2eb;border-radius:16px;}\n      QPushButton#quiet {background:transparent;border:none;text-align:left;padding:8px 10px;color:#756582;}\n      QPushButton#songPlay {border:none;background:#e7dcee;color:#70449d;font-size:20px;border-radius:24px;padding:0;}\n      QPushButton#songPlay:disabled {color:#b4adbc;}\n      QFrame#accountTile {border-radius:13px;}\n      QWidget#page {background:transparent;}\n"+("\n      QMainWindow,QWidget#desktop {background:transparent;}\n      QFrame#sidebar {background:rgba(15,13,22,224);border-right:1px solid rgba(255,255,255,18);}\n      QFrame#topbar {background:transparent;border:none;}\n      QFrame#windowShell,QDialog {background:#17141e;}\n      QLabel#hero {color:#faf7ff;}\n      QLabel#muted,QLabel#micro {color:#b2a9bf;}\n      QLabel#accountAvatar {background:#43384f;color:#f2e5ff;}\n      QFrame#panel,QFrame#card,QFrame#cardGlow,QFrame#smallCard,QFrame#glassPanel,QFrame#songStrip,QFrame#actionStrip,QFrame#metricStrip,QFrame#recentCard {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(68,60,82,140),stop:0.48 rgba(39,34,49,135),stop:1 rgba(30,26,38,190));border:1px solid rgba(255,255,255,24);border-radius:17px;}\n      QFrame#accountTile {background:rgba(255,255,255,12);border:1px solid rgba(255,255,255,20);border-radius:13px;}\n      QFrame#metricStrip {background:rgba(255,255,255,7);border-color:rgba(255,255,255,14);}\n      QPushButton#nav {font-size:14px;color:#b9b1c6;background:transparent;border:1px solid transparent;}\n      QPushButton#nav:hover {background:rgba(255,255,255,12);}\n      QPushButton#nav:checked {color:#fff;background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #343040,stop:.82 #3a2848,stop:1 #922c9f);border:1px solid rgba(210,160,245,65);border-right:3px solid #d150e8;border-radius:12px;}\n      QPushButton#primary {color:#fff;background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #a76acb,stop:1 #61368b);border:1px solid #ac76cd;border-radius:14px;font-weight:650;font-size:15px;}\n      QPushButton#primary:hover {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #b879d8,stop:1 #75439e);}\n      QPushButton#primary:disabled {background:#38303f;color:#82768e;border-color:#49404f;}\n      QPushButton#primary[working=\"true\"] {background:#67428b;color:#fff;border:1px solid #b88ada;}\n      QPushButton#secondary,QPushButton#countStep {background:rgba(255,255,255,12);border:1px solid rgba(255,255,255,23);border-radius:11px;color:#efeaf5;}\n      QPushButton#secondary:disabled,QPushButton#countStep:disabled {color:#81778b;background:rgba(255,255,255,5);}\n      QPushButton#quiet {color:#c4b8d2;}\n      QPushButton#songPlay {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #67546f,stop:1 #403749);color:white;}\n      QPushButton#songPlay:disabled {color:#887b92;background:#322c39;}\n      QLabel#countValue {background:transparent;border:none;color:#eef0f4;}\n      QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox,QTextEdit {background:#26222e;border:1px solid #43394e;border-radius:10px;color:#f1edf5;selection-background-color:#704b91;}\n      QLineEdit:focus,QComboBox:focus,QDoubleSpinBox:focus {border:1px solid #a477c9;}\n      QComboBox QAbstractItemView,QMenu,QListView {background:#25212d;color:#f0ebf5;selection-background-color:#694588;selection-color:white;}\n      QMenu {border:1px solid #4b3b58;border-radius:10px;padding:5px;}\n      QMenu::item {padding:8px 16px;border-radius:6px;}\n      QMenu::item:selected {background:#523965;}\n      QCheckBox::indicator:checked {background:#9e60c5;border-color:#b17ad1;}\n      QProgressBar {background:#322b40;} QProgressBar::chunk {background:#b179d1;}\n      QTableWidget {background:#211d2a;alternate-background-color:#272231;gridline-color:#382e44;selection-background-color:#523a6a;border:1px solid #3f354b;}\n      QHeaderView::section {background:#2c2637;color:#c5b9d1;border:none;}\n      QScrollBar::handle:vertical {background:#4b3b5c;border-radius:4px;}\n" if dark else ""))
 
 def label(text='',kind=None):
     x=QLabel(text)
     if kind:x.setObjectName(kind)
     return x
 def button(text,fn,primary=False,glyph=None):
-    b=QPushButton(text);b.setObjectName('primary' if primary else 'secondary')
+    b=AnimatedButton(text);b.setObjectName('primary' if primary else 'secondary')
     if glyph:b.setIcon(icon(glyph))
     b.setCursor(Qt.PointingHandCursor);b.clicked.connect(fn);return b
 def panel():
@@ -118,8 +119,8 @@ def dark_theme():
 
 def asset_colors(dark=None,selected=False):
     dark=dark_theme() if dark is None else dark
-    return dict(surface=('#26364e' if dark else '#edf4ff') if selected else ('#252830' if dark else '#ffffff'),
-                border='#3478f6' if selected else ('#3a404b' if dark else '#dfe4eb'),
+    return dict(surface=('#362b43' if dark else '#edf4ff') if selected else ('#25232c' if dark else '#ffffff'),
+                border='#bd83dc' if selected and dark else '#3478f6' if selected else ('#3a3442' if dark else '#dfe4eb'),
                 text='#f0f2f6' if dark else '#20242c',
                 muted='#b4bdca' if dark else '#5e697a',
                 placeholder='#30343c' if dark else '#e8ebf0')
@@ -130,7 +131,7 @@ class ProjectCount(QWidget):
     def __init__(self,value=0,parent=None):
         super().__init__(parent);self._value=-1
         l=QHBoxLayout(self);l.setContentsMargins(0,0,0,0);l.setSpacing(6)
-        self.minus=QPushButton('−');self.plus=QPushButton('+')
+        self.minus=AnimatedButton('−');self.plus=AnimatedButton('+')
         for b in (self.minus,self.plus):
             b.setObjectName('countStep');b.setFixedSize(38,38);b.setCursor(Qt.PointingHandCursor)
         self.number=QLabel();self.number.setObjectName('countValue');self.number.setAlignment(Qt.AlignCenter)
@@ -163,7 +164,7 @@ class AssetDelegate(QStyledItemDelegate):
         p.fillPath(path,QColor(c['surface']))
         p.setPen(QPen(QColor(c['border']),2 if selected else 1));p.drawPath(path)
         # Portrait 9:16 cover fills the card; no dark sidebars or tiny thumbnail.
-        width=r.width()-16;height=min(round(width*16/9),r.height()-76)
+        width=r.width()-16;height=max(50,r.height()-76)
         img=QRect(r.x()+8,r.y()+8,width,height)
         pp=QPainterPath();pp.addRoundedRect(QRectF(img),9,9)
         p.save();p.setClipPath(pp);p.fillRect(img,QColor(c['placeholder']))
@@ -178,6 +179,9 @@ class AssetDelegate(QStyledItemDelegate):
         else:
             p.setPen(QColor(c['muted']));p.drawText(img,Qt.AlignCenter,'Нет превью')
         p.restore()
+        if option.state&QStyle.State_MouseOver or selected:
+            p.setBrush(QColor(20,16,28,185));p.setPen(Qt.NoPen);p.drawEllipse(img.center(),19,19)
+            p.setPen(QColor('#ffffff'));p.drawText(img,Qt.AlignCenter,'▶')
         # Fixed, theme-aware footer with complete visible text and clip number.
         footer=img.bottom()+8
         p.setPen(QColor(c['text']))
@@ -196,14 +200,15 @@ class AssetGrid(QListWidget):
         self.setViewMode(QListView.IconMode);self.setResizeMode(QListView.Adjust);self.setMovement(QListView.Static)
         self.setWrapping(True);self.setUniformItemSizes(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
-        self.setGridSize(QSize(178,353))
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.setMouseTracking(True);self.viewport().setMouseTracking(True)
+        self.setGridSize(QSize(218,215))
     def resizeEvent(self,event):
         super().resizeEvent(event)
         available=max(155,self.viewport().width()-4)
-        columns=max(1,available//178)
-        width=min(218,max(150,available//columns))
-        height=round((width-26)*16/9)+90
+        columns=max(1,available//218)
+        width=max(150,available//columns)
+        height=round((width-26)*9/16)+86
         self.setGridSize(QSize(width,height))
 
 class MediaPage(QWidget):
@@ -211,35 +216,45 @@ class MediaPage(QWidget):
     def __init__(self,root=None,parent=None):
         super().__init__(parent);self.lib=MediaLibrary(root or None);self.worker=None;self.rows=[]
         l=QVBoxLayout(self);l.setContentsMargins(30,26,30,26);l.setSpacing(14)
-        h=QHBoxLayout();title=label('Медиатека','heading');h.addWidget(title);h.addStretch()
-        self.add=button('Импорт видео',self.pick,True,'plus');h.addWidget(self.add)
-        self.folder=button('Папка',self.pick_folder);h.addWidget(self.folder);l.addLayout(h)
+        h=QHBoxLayout();title=label('Твои материалы','hero');h.addWidget(title);h.addStretch()
+        self.add=button('Добавить материалы',self.pick,True,'plus');h.addWidget(self.add)
+        self.folder=button('⋯',self.import_menu);self.folder.setToolTip('Импорт папки и категория');h.addWidget(self.folder);l.addLayout(h)
         self.summary=label('','muted');l.addWidget(self.summary)
         controls=QHBoxLayout();self.search=QLineEdit();self.search.setPlaceholderText('Поиск по названию');self.search.addAction(icon('search'),QLineEdit.LeadingPosition);controls.addWidget(self.search,2)
         self.filter=QComboBox();self.filter.addItems(['Все категории',*CATEGORIES]);controls.addWidget(self.filter,1)
         self.category=QComboBox();self.category.addItems(list(CATEGORIES));self.category.setToolTip('Категория новых импортируемых материалов')
-        controls.addWidget(label('Импорт как:','muted'));controls.addWidget(self.category,1);l.addLayout(controls)
+        self.category.setParent(self);self.category.hide();self.sort=QComboBox();self.sort.addItems(['По названию','По длительности','Последние использованные']);controls.addWidget(self.sort,1);l.addLayout(controls)
         self.grid=AssetGrid();self.grid.setObjectName('assets');self.grid.setItemDelegate(AssetDelegate(self.grid))
-        self.grid.setSelectionMode(QListWidget.SingleSelection);self.grid.itemDoubleClicked.connect(lambda _:self.preview());l.addWidget(self.grid,1)
+        self.grid.setSelectionMode(QListWidget.SingleSelection);self.grid.itemDoubleClicked.connect(lambda _:self.preview());self.grid.setContextMenuPolicy(Qt.CustomContextMenu);self.grid.customContextMenuRequested.connect(self.asset_menu);l.addWidget(self.grid,1)
         self.empty=label('Медиатека пуста. Добавь свои исходники, чтобы создать ЧБ-фрагменты от трёх до пяти секунд.','muted');self.empty.setWordWrap(True);l.addWidget(self.empty)
-        actions=QHBoxLayout()
-        for title,fn in [('Просмотр',self.preview),('Переименовать исходник',self.rename),('Вкл. / исключить',self.toggle),('Удалить…',self.delete)]:
-            actions.addWidget(button(title,fn))
-        actions.addStretch();l.addLayout(actions)
+        actions=QHBoxLayout();self.asset_hint=label('Двойной клик — просмотр · Правый клик — действия','muted');actions.addWidget(self.asset_hint);actions.addStretch();l.addLayout(actions)
         self.status=label('Готово к импорту','muted');self.status.setWordWrap(True);l.addWidget(self.status)
         self.progress=QProgressBar();self.progress.setRange(0,100);self.progress.hide();l.addWidget(self.progress)
-        self.search.textChanged.connect(self.refresh);self.filter.currentTextChanged.connect(self.refresh);self.setAcceptDrops(True);self.refresh()
+        self.search.textChanged.connect(self.refresh);self.filter.currentTextChanged.connect(self.refresh);self.sort.currentIndexChanged.connect(self.refresh);self.setAcceptDrops(True);self.refresh()
     def refresh(self,*args):
         allrows=self.lib.clips();q=self.search.text().casefold().strip();category=self.filter.currentText()
         self.rows=[r for r in allrows if (category=='Все категории' or r['category']==category) and q in r['name'].casefold()]
+        if self.sort.currentIndex()==1:self.rows.sort(key=lambda r:r.get('duration_us',0),reverse=True)
+        elif self.sort.currentIndex()==2:self.rows.sort(key=lambda r:r.get('last_use') or 0,reverse=True)
         usable=sum(bool(r["enabled"]) and r["duration_us"]>=MIN_FOOTAGE_US for r in allrows)
         short=sum(r["duration_us"]<MIN_FOOTAGE_US for r in allrows)
-        self.summary.setText(f'{len(allrows)} фрагментов · {usable} доступно для монтажа · {short} короче 3 сек. · {len(set(r["source"] for r in allrows))} исходников')
+        self.summary.setText(f'{len(allrows)} фрагментов · {usable} доступны для монтажа');self.summary.setToolTip(f'{short} короче 3 сек. · {len(set(r["source"] for r in allrows))} исходников')
         self.grid.clear()
         for r in self.rows:
             item=QListWidgetItem();item.setData(Qt.UserRole,r);item.setToolTip(f"{r['name']} · Фрагмент {r['idx']+1}");self.grid.addItem(item)
         self.empty.setVisible(not self.rows)
         self.empty.setText('Нет подходящих материалов.' if allrows else 'Медиатека пуста. Добавь свои исходники или перетащи их сюда.')
+    def import_menu(self):
+        menu=QMenu(self);menu.addAction('Добавить папку',self.pick_folder);sub=menu.addMenu('Категория импорта')
+        for i in range(self.category.count()):
+            action=sub.addAction(self.category.itemText(i));action.setCheckable(True);action.setChecked(i==self.category.currentIndex());action.triggered.connect(lambda _=False,index=i:self.category.setCurrentIndex(index))
+        menu.exec(self.folder.mapToGlobal(self.folder.rect().bottomLeft()))
+    def asset_menu(self,pos):
+        item=self.grid.itemAt(pos)
+        if not item:return
+        self.grid.setCurrentItem(item);menu=QMenu(self)
+        for title,fn in [('Предпросмотр',self.preview),('Переименовать исходник',self.rename),('Включить / исключить',self.toggle),('Удалить…',self.delete)]:menu.addAction(title,fn)
+        menu.exec(self.grid.viewport().mapToGlobal(pos))
     def selected(self):
         item=self.grid.currentItem();return item.data(Qt.UserRole) if item else None
     def pick(self):
@@ -301,7 +316,7 @@ class SongsPage(QWidget):
     def __init__(self,host,root=None):
         super().__init__();self.host=host;self.lib=MediaLibrary(root or None);self.library=SongLibrary();self.entries=[]
         l=QVBoxLayout(self);l.setContentsMargins(30,26,30,26);l.setSpacing(14)
-        h=QHBoxLayout();h.addWidget(label('Песни','heading'));h.addStretch();h.addWidget(button('Добавить песню',lambda:host.open_manual(),True,'plus'));l.addLayout(h)
+        h=QHBoxLayout();h.addWidget(label('Твоя музыка','hero'));h.addStretch();h.addWidget(button('Добавить песню',lambda:host.open_manual(),True,'plus'));l.addLayout(h)
         self.summary=label('','muted');l.addWidget(self.summary)
         self.search=QLineEdit();self.search.setPlaceholderText('Поиск песни');self.search.addAction(icon('search'),QLineEdit.LeadingPosition);l.addWidget(self.search)
         self.list=QListWidget();self.list.setSpacing(5);l.addWidget(self.list,1)
