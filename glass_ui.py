@@ -1,8 +1,8 @@
 """Glass-inspired native Qt surfaces, subtle motion and safe playback shortcuts."""
-from PySide6.QtCore import Qt, QObject, QEvent, Property, QPropertyAnimation, QEasingCurve, QRectF, QProcess, Signal
+from PySide6.QtCore import Qt, QObject, QEvent, Property, QPropertyAnimation, QEasingCurve, QRectF, QProcess, Signal, QSize
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QRadialGradient, QLinearGradient, QPen, QPixmap
 from PySide6.QtWidgets import (QApplication,QWidget,QPushButton,QLineEdit,QTextEdit,QPlainTextEdit,
-    QAbstractSpinBox,QAbstractItemView,QComboBox,QSizePolicy)
+    QAbstractSpinBox,QAbstractItemView,QComboBox,QSizePolicy,QCheckBox,QGraphicsOpacityEffect)
 import array, math
 
 def dark():
@@ -109,3 +109,39 @@ class SpacePlayback(QObject):
             cur=cur.parentWidget()
         if not e.isAutoRepeat():self.action()
         e.accept();return True
+
+class GlassSwitch(QCheckBox):
+    """Accessible native checkbox with a custom animated switch appearance."""
+    def __init__(self,text='',parent=None):
+        super().__init__(text,parent);self._level=0.
+        self.motion=QPropertyAnimation(self,b'switchLevel',self);self.motion.setDuration(170);self.motion.setEasingCurve(QEasingCurve.OutCubic)
+        self.toggled.connect(self.slide);self.setCursor(Qt.PointingHandCursor)
+    def get_level(self):return self._level
+    def set_level(self,value):self._level=float(value);self.update()
+    switchLevel=Property(float,get_level,set_level)
+    def slide(self,checked):
+        self.motion.stop();self.motion.setStartValue(self._level);self.motion.setEndValue(float(checked));self.motion.start()
+    def sizeHint(self):
+        return QSize(60+self.fontMetrics().horizontalAdvance(self.text()),34)
+    def hitButton(self,pos):return self.rect().contains(pos)
+    def paintEvent(self,e):
+        p=QPainter(self);p.setRenderHint(QPainter.Antialiasing);p.setPen(Qt.NoPen)
+        y=(self.height()-24)/2
+        a=QColor('#48404f' if dark() else '#c9c4ce');b=QColor('#a263cc' if dark() else '#9761ba')
+        t=self._level
+        p.setBrush(QColor(round(a.red()+(b.red()-a.red())*t),round(a.green()+(b.green()-a.green())*t),round(a.blue()+(b.blue()-a.blue())*t)))
+        p.drawRoundedRect(QRectF(2,y,44,24),12,12)
+        p.setBrush(QColor('#faf6ff'));p.drawEllipse(QRectF(5+20*t,y+3,18,18))
+        p.setPen(self.palette().color(self.foregroundRole()));p.drawText(QRectF(55,0,max(0,self.width()-55),self.height()),Qt.AlignVCenter,self.text())
+        if self.hasFocus():
+            p.setBrush(Qt.NoBrush);p.setPen(QPen(QColor('#aa78c8'),1));p.drawRoundedRect(QRectF(self.rect()).adjusted(0,0,-1,-1),8,8)
+
+def fade_page(page):
+    # Only ordinary widget pages are passed in. No graphics effect on QWebEngine.
+    old=page.graphicsEffect()
+    if old is not None:return
+    effect=QGraphicsOpacityEffect(page);page.setGraphicsEffect(effect);effect.setOpacity(.84)
+    anim=QPropertyAnimation(effect,b'opacity',effect);anim.setDuration(155)
+    anim.setStartValue(.84);anim.setEndValue(1.);anim.setEasingCurve(QEasingCurve.OutCubic)
+    anim.finished.connect(lambda:page.setGraphicsEffect(None) if page.graphicsEffect() is effect else None)
+    anim.start()
