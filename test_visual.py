@@ -119,8 +119,11 @@ class VisualTests(unittest.TestCase):
                         # Real viewport snapshot: assert that the first cover is visible,
                         # sampling only coordinates that are inside the viewport.
                         im=grid.viewport().grab().toImage();dpr=im.devicePixelRatio()
+                        # Sample the cover away from its play/menu/duration overlays.
+                        # The delegate paints its image at y=13, height=card height-48.
+                        cover_y=13+max(60,rect.height()-10-48)//2
                         for x in (rect.left()+22,rect.right()-22):
-                            px,py=round(x*dpr),round((rect.top()+32)*dpr)
+                            px,py=round(x*dpr),round((rect.top()+cover_y)*dpr)
                             self.assertTrue(0<=px<im.width() and 0<=py<im.height(),(theme,width,rect))
                             self.assertTrue(near(rgb(im.pixelColor(px,py)),(153,153,153),25),(theme,width,rect))
                         # Also render the complete card independently of scroll clipping.
@@ -136,8 +139,9 @@ class VisualTests(unittest.TestCase):
                             try:grid.itemDelegate().paint(painter,opt,grid.indexFromItem(grid.item(0)))
                             finally:painter.end()
                             for x in (22,card.width()-22):
-                                self.assertTrue(near(rgb(card.pixelColor(x,32)),(153,153,153),25),(theme,width,selected))
-                            footer=rgb(card.pixelColor(10,card.height()-19))
+                                self.assertTrue(near(rgb(card.pixelColor(x,cover_y)),(153,153,153),25),(theme,width,selected,x,cover_y,rgb(card.pixelColor(x,cover_y))))
+                            # Sample outside the text and away from the rounded corners.
+                            footer=rgb(card.pixelColor(card.width()//2,card.height()-9))
                             self.assertTrue(near(footer,rgb(QColor(asset_colors(dark,selected)['surface'])),25),(theme,width,selected,footer))
                             self.assertTrue(card.save(str(self.out/f'{theme}-{width}-card-{selected}.png')))
                         check_full_card()

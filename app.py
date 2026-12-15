@@ -218,7 +218,7 @@ class DropZone(GlassSurface):
         box.addWidget(self.title);box.addWidget(self.sub);l.addLayout(box,2)
         self.wave=AudioWave(self);self.wave.seek.connect(self.seek);l.addWidget(self.wave,2)
         self.library=btn('Из библиотеки','secondary',library);l.addWidget(self.library)
-        choose=btn('＋','secondary',self.pick);choose.setFixedSize(40,40);choose.setToolTip('Выбрать аудиофайл');l.addWidget(choose)
+        choose=btn('','secondary',self.pick);choose.setIcon(icon('plus','#a78ebc',20));choose.setFixedSize(40,40);choose.setToolTip('Выбрать аудиофайл');l.addWidget(choose)
     def set_track(self,path):
         self.audio_path=str(path);self.title.setText(Path(path).stem);self.title.setToolTip(str(path));self.sub.setText('Готово к монтажу')
         if self.player:
@@ -1095,7 +1095,7 @@ class MainWindow(QMainWindow):
         self.file_name=label('');self.file_name.hide();l.addWidget(self.file_name)
         accounts=panel();accounts.setObjectName('glassPanel');al=vertical(accounts,12,(18,15,18,16))
         h=horizontal();h.addWidget(label('Аккаунты для монтажа','cardHeading'));h.addStretch()
-        self.manage_accounts=btn('Управление  ⌄','quiet',self.account_menu);h.addWidget(self.manage_accounts);al.addLayout(h)
+        self.manage_accounts=btn('Управление','quiet',self.account_menu);self.manage_accounts.setIcon(icon('chevron','#a78ebc',16));h.addWidget(self.manage_accounts);al.addLayout(h)
         self.account_grid=QGridLayout();self.account_grid.setContentsMargins(0,0,0,0);self.account_grid.setSpacing(10);al.addLayout(self.account_grid)
         self.counts={};self.profile_status={};self.account_titles={};self.account_cards={}
         self.hidden_accounts={a for a in SETTINGS.get('montage_hidden_accounts',[]) if a in ('1','2')}

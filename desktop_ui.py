@@ -29,6 +29,8 @@ ICONS={
  'settings':'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>',
  'about':'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',
  'plus':'<path d="M12 5v14M5 12h14"/>',
+ 'chevron':'<path d="m6 9 6 6 6-6"/>',
+ 'more':'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
  'search':'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
  'play':'<path d="m9 5 11 7-11 7z"/>',
  'sun':'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
@@ -193,7 +195,8 @@ class AssetDelegate(QStyledItemDelegate):
                 p.setBrush(QColor(20,16,28,185));p.setPen(Qt.NoPen);p.drawEllipse(img.center(),19,19)
                 p.setBrush(QColor('#ffffff'));play=QPainterPath();center=img.center();play.moveTo(center.x()-4,center.y()-7);play.lineTo(center.x()+7,center.y());play.lineTo(center.x()-4,center.y()+7);play.closeSubpath();p.fillPath(play,QColor('#ffffff'))
             more=QRect(img.right()-31,img.top()+5,26,23);p.setBrush(QColor(20,16,28,185));p.setPen(Qt.NoPen);p.drawRoundedRect(more,8,8)
-            p.setPen(QColor('#ffffff'));p.drawText(more,Qt.AlignCenter,'⋯')
+            p.setPen(Qt.NoPen);p.setBrush(QColor('#ffffff'))
+            for dx in (-5,0,5):p.drawEllipse(QRectF(more.center().x()+dx-1.2,more.center().y()-1.2,2.4,2.4))
         # One clean title line; technical details live in the tooltip.
         footer=img.bottom()+8
         p.setPen(QColor(c['text']))
@@ -273,7 +276,7 @@ class MediaPage(QWidget):
         l=QVBoxLayout(self);l.setContentsMargins(38,32,38,28);l.setSpacing(17)
         h=QHBoxLayout();title=label('Твои материалы','hero');h.addWidget(title);h.addStretch()
         self.add=button('Добавить материалы',self.pick,True,'plus');h.addWidget(self.add)
-        self.folder=button('⋯',self.import_menu);self.folder.setToolTip('Импорт папки и категория');h.addWidget(self.folder);l.addLayout(h)
+        self.folder=button('',self.import_menu,glyph='more');self.folder.setFixedWidth(40);self.folder.setToolTip('Импорт папки и категория');h.addWidget(self.folder);l.addLayout(h)
         self.summary=label('','muted');l.addWidget(self.summary)
         controls=QHBoxLayout();self.search=QLineEdit();self.search.setPlaceholderText('Поиск по названию');self.search.addAction(icon('search'),QLineEdit.LeadingPosition);controls.addWidget(self.search,2)
         self.filter=QComboBox();self.filter.addItems(['Все категории',*CATEGORIES]);controls.addWidget(self.filter,1)
