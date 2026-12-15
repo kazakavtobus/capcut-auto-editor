@@ -1,0 +1,5 @@
+wrangler.local.toml
+.dev.vars
+.env
+.wrangler/
+node_modules/
