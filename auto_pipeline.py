@@ -379,7 +379,7 @@ def settings_file() -> Path:
     return CONFIG_DIR/'settings.json'
 
 def load_settings() -> dict:
-    default={'provider':'local','api_key':'','theme':'dark','ui_revision':0,'montage_hidden_accounts':[],'montage_counts':{},'media_root':'','auto_export':False,'export_root':'','export_engine':'remotion','remotion_lut':'','export_audio_mode':'aac320',
+    default={'provider':'local','api_key':'','theme':'dark','ui_revision':0,'montage_hidden_accounts':[],'montage_counts':{},'delivery_mode':'review','media_root':'','auto_export':False,'export_root':'','export_engine':'remotion','remotion_lut':'','export_audio_mode':'aac320',
              'account_1_name':'Unison Muz','account_2_name':'Аккаунт 2','account_3_name':'Аккаунт 3','account_4_name':'Green Music',
              'factory_projects_folder':'','export_clear_before':0.0,'projects_folder':str(Path(os.environ.get('LOCALAPPDATA',str(Path.home()))) /
                       'CapCut'/'User Data'/'Projects'/'com.lveditor.draft'),

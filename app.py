@@ -34,7 +34,7 @@ from studio_pipeline import render_batch, factory_project_root
 from studio_ui import MediaDialog, ProjectsDialog, ProfilesDialog, theme_style
 from desktop_ui import MediaPage, SongsPage, Ring, ProjectCount, icon, apply_appearance, panel
 from composition_preview import CompositionPreview
-from glass_ui import GlassBackdrop, AnimatedButton, AudioWave, Cover, SpacePlayback, GlassSwitch, fade_page, GlassSurface, load_ui_font
+from glass_ui import GlassBackdrop, AnimatedButton, AudioWave, Cover, SpacePlayback, GlassSwitch, fade_page, GlassSurface, load_ui_font, WindowChrome, EdgeResize, account_avatar
 from account_names import account_name,validate_account_name
 from native_export import receipt as export_receipt,verify_mp4,file_digest,export_root
 from remotion_export import render_batch_background, import_lut, lut_label, import_caption_font, caption_font_status
@@ -147,7 +147,7 @@ def horizontal(parent=None, space=12, margins=(0, 0, 0, 0)):
 
 
 def card(glow=False):
-    x=QFrame()
+    x=GlassSurface()
     x.setObjectName('cardGlow' if glow else 'card')
     return x
 
@@ -419,7 +419,7 @@ class SubtitleDialog(QDialog):
         container.addWidget(body,1)
         l=vertical(body,14,(24,22,24,22))
         header=horizontal(space=12)
-        title=label('Редактор субтитров','heading')
+        title=label('Доведём текст до идеала','heading')
         header.addWidget(title);header.addStretch()
         header.addWidget(btn('Выбрать проект','secondary',self.browse))
         header.addWidget(btn('★  Сохранить текст в библиотеке','secondary',self.import_capcut))
@@ -427,20 +427,20 @@ class SubtitleDialog(QDialog):
         self.pathlabel=label('Выбери локальный проект с субтитрами','muted',True)
         l.addWidget(self.pathlabel)
         self.table=QTableWidget(0,3)
-        self.table.setHorizontalHeaderLabels(['НАЧАЛО, СЕК','КОНЕЦ, СЕК','ФРАЗА'])
+        self.table.setObjectName('phrases');self.table.setHorizontalHeaderLabels(['Начало','Конец','Фраза']);self.table.verticalHeader().hide()
         self.table.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch)
-        self.table.setColumnWidth(0,125);self.table.setColumnWidth(1,125)
+        self.table.setColumnWidth(0,95);self.table.setColumnWidth(1,95)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setDefaultSectionSize(43)
         self.table.setToolTip('Дважды нажми на ячейку, чтобы изменить текст или время')
-        self.table.setShowGrid(False);self.table.setAlternatingRowColors(False);self.table.verticalHeader().setDefaultSectionSize(38)
+        self.table.setShowGrid(False);self.table.setAlternatingRowColors(True);self.table.verticalHeader().setDefaultSectionSize(40)
         split=horizontal(space=12);split.addWidget(self.table,1)
-        side=panel();pv=vertical(side,8,(12,10,12,10));pv.addWidget(label('ПРЕДПРОСМОТР · 9:16','micro'))
+        side=QWidget();side.setObjectName('page');side.setFixedWidth(224);pv=vertical(side,8,(8,0,8,0));pv.setAlignment(Qt.AlignTop);pv.addWidget(label('Как будет выглядеть','muted'))
         self.preview_account=QComboBox()
         for key in ('1','2','3','4'):self.preview_account.addItem(account_name(SETTINGS,key),key)
-        pv.addWidget(self.preview_account);self.preview=PhrasePreview();pv.addWidget(self.preview,0,Qt.AlignHCenter)
+        pv.addWidget(self.preview_account);self.preview=PhrasePreview();pv.addWidget(self.preview,0,Qt.AlignHCenter);pv.addStretch()
         split.addWidget(side);l.addLayout(split,1)
         editor_actions=horizontal(space=9)
         editor_actions.addWidget(btn('＋  Добавить субтитр','primary',self.add_subtitle))
@@ -455,7 +455,7 @@ class SubtitleDialog(QDialog):
         self.wave.subtitleSelected.connect(self.table.selectRow)
         self.wave.subtitleEdited.connect(self._wave_timing_changed)
         playback=horizontal(space=9)
-        self.play_btn=btn('▶  Прослушать','secondary',self.toggle_audio)
+        self.play_btn=btn('▶  Прослушать','primary',self.toggle_audio)
         self.play_btn.setEnabled(self.audio_player is not None)
         playback.addWidget(self.play_btn)
         self.play_label=label('00:00 / 00:00','muted')
@@ -465,7 +465,7 @@ class SubtitleDialog(QDialog):
         playback.addWidget(self.align_btn)
         l.addLayout(playback)
         self.library_badge=label('Исправления сохраняются в библиотеке песен','muted')
-        l.addWidget(self.library_badge)
+        self.library_badge.hide();l.addWidget(self.library_badge)
         self.table.itemSelectionChanged.connect(self.update_preview)
         self.table.itemChanged.connect(self.update_preview)
         controls=horizontal(space=10)
@@ -478,7 +478,7 @@ class SubtitleDialog(QDialog):
         controls.addWidget(btn('Сохранить в проект','primary',self.save))
         l.addLayout(controls)
         note=label('Запятые в конце фраз удаляются автоматически. Изменяется только текстовая дорожка.','muted',True)
-        l.addWidget(note)
+        note.hide();l.addWidget(note)
         self.space_playback=SpacePlayback(self,self.toggle_audio)
         self.play_btn.setToolTip('Воспроизведение / пауза · Пробел')
         if project:self.open_project(Path(project))
@@ -712,7 +712,7 @@ class ManualSongDialog(QDialog):
         page=QWidget();page.setObjectName('page');base.addWidget(page,1)
         layout=vertical(page,12,(24,20,24,20))
         h=horizontal(space=10)
-        h.addWidget(label('Новая песня в библиотеке','heading'));h.addStretch()
+        h.addWidget(label('Разметим новую песню','heading'));h.addStretch()
         h.addWidget(btn('Выбрать MP3','secondary',self.choose))
         layout.addLayout(h)
         self.filename=label('Нужно выбрать аудиофайл. Он остаётся на компьютере.','muted',True)
@@ -729,18 +729,18 @@ class ManualSongDialog(QDialog):
         self.hint=label('Начальные таймкоды ПРИБЛИЗИТЕЛЬНЫЕ. Обязательно проверь их по звуку.','muted',True)
         layout.addWidget(self.hint)
         self.table=QTableWidget(0,3)
-        self.table.setHorizontalHeaderLabels(['НАЧАЛО, СЕК','КОНЕЦ, СЕК','ФРАЗА'])
-        self.table.setColumnWidth(0,125);self.table.setColumnWidth(1,125)
+        self.table.setObjectName('phrases');self.table.setHorizontalHeaderLabels(['Начало','Конец','Фраза']);self.table.verticalHeader().hide()
+        self.table.setColumnWidth(0,95);self.table.setColumnWidth(1,95)
         self.table.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setAlternatingRowColors(True)
-        self.table.setShowGrid(False);self.table.setAlternatingRowColors(False);self.table.verticalHeader().setDefaultSectionSize(38)
+        self.table.setShowGrid(False);self.table.setAlternatingRowColors(True);self.table.verticalHeader().setDefaultSectionSize(40)
         split=horizontal(space=12);split.addWidget(self.table,1)
-        side=panel();pv=vertical(side,8,(12,10,12,10));pv.addWidget(label('ПРЕДПРОСМОТР · 9:16','micro'))
+        side=QWidget();side.setObjectName('page');side.setFixedWidth(224);pv=vertical(side,8,(8,0,8,0));pv.setAlignment(Qt.AlignTop);pv.addWidget(label('Как будет выглядеть','muted'))
         self.preview_account=QComboBox()
         for key in ('1','2','3','4'):self.preview_account.addItem(account_name(SETTINGS,key),key)
-        pv.addWidget(self.preview_account);self.preview=PhrasePreview();pv.addWidget(self.preview,0,Qt.AlignHCenter)
+        pv.addWidget(self.preview_account);self.preview=PhrasePreview();pv.addWidget(self.preview,0,Qt.AlignHCenter);pv.addStretch()
         split.addWidget(side);layout.addLayout(split,1)
         actions=horizontal(space=8)
         actions.addWidget(btn('＋ Фраза','secondary',self.add_row))
@@ -755,7 +755,7 @@ class ManualSongDialog(QDialog):
         self.wave.subtitleSelected.connect(self.table.selectRow)
         self.wave.subtitleEdited.connect(self.wave_changed)
         h=horizontal(space=8)
-        self.play_button=btn('▶ Слушать','secondary',self.play_pause)
+        self.play_button=btn('▶ Слушать','primary',self.play_pause)
         self.play_button.setEnabled(self.player is not None)
         h.addWidget(self.play_button)
         self.time_label=label('00:00 / 00:00','muted');h.addWidget(self.time_label)
@@ -1056,23 +1056,27 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle('TikTok Factory · '+VERSION)
+        self.setWindowFlags(self.windowFlags() | Qt.FramelessWindowHint)
         self.setWindowIcon(icon('logo','#b78ae5',32))
         self.resize(1440,940);self.setMinimumSize(820,580)
         self.worker=None;self.login_worker=None;self.update_worker=None;self.telegram_worker=None;self.export_worker=None;self.pending_exports=[];self.retry_export_paths=[];self._auto_export_requested=False
         self.last_project=None;self.audio='';self._updating=False
-        self.batch_clock=None
+        self.batch_clock=None;self._auto_delivery_paths=set()
         self.media_page=None;self.songs_page=None;self.subtitle_page=None;self.manual_page=None
         self.profiles_page=None;self.projects_page=None
         outer=GlassBackdrop();outer.setObjectName('desktop');self.setCentralWidget(outer)
-        layout=horizontal(outer,0)
-        self.sidebar=QFrame();self.sidebar.setObjectName('sidebar');self.sidebar.setFixedWidth(240);layout.addWidget(self.sidebar)
+        layout=horizontal(outer,10,(10,10,10,10))
+        self.sidebar=GlassSurface();self.sidebar.setObjectName('sidebar');self.sidebar.setFixedWidth(238);layout.addWidget(self.sidebar)
         main=QWidget();main.setObjectName('page');layout.addWidget(main,1);mainlayout=vertical(main,0)
-        self.header=QFrame();self.header.setObjectName('topbar');self.header.setFixedHeight(48)
-        top=horizontal(self.header,12,(24,10,24,10))
+        self.chrome=WindowChrome(self);mainlayout.addWidget(self.chrome)
+        self.edge_resize=EdgeResize(self)
+        self.header=QFrame();self.header.setObjectName('topbar');self.header.setFixedHeight(37)
+        top=horizontal(self.header,12,(24,2,24,2))
         self.breadcrumb=label('Монтаж','cardHeading');top.addWidget(self.breadcrumb);top.addStretch()
         self.header.status=label('Готово к работе','muted');top.addWidget(self.header.status)
         self.ring=Ring();self.ring.setFixedSize(32,32);self.ring.set_value(0);top.addWidget(self.ring)
         top.addWidget(btn('Обработка','quiet',lambda:self.change_page(8)))
+        self.ring.hide()
         mainlayout.addWidget(self.header)
         self.pages=QStackedWidget();mainlayout.addWidget(self.pages,1)
         self._make_nav()
@@ -1087,7 +1091,7 @@ class MainWindow(QMainWindow):
     def _make_nav(self):
         l=vertical(self.sidebar,6,(14,18,14,16))
         brand=horizontal(space=9)
-        glyph=QLabel();glyph.setPixmap(icon('logo','#b78ae5',34).pixmap(34,34));brand.addWidget(glyph)
+        glyph=QLabel();glyph.setPixmap(QIcon(str(Path(__file__).resolve().parent/'assets'/'app_icon.png')).pixmap(36,36));brand.addWidget(glyph)
         self.brand=label('TikTok Factory','cardHeading');brand.addWidget(self.brand);brand.addStretch();l.addLayout(brand)
         l.addSpacing(20)
         self.nav={};self.nav_data={}
@@ -1120,7 +1124,7 @@ class MainWindow(QMainWindow):
         self.theme.setCurrentIndex(0 if self.theme.currentIndex() else 1)
 
     def scroll_page(self):
-        page=QScrollArea();page.setObjectName('page');page.setWidgetResizable(True);page.viewport().setObjectName('page')
+        page=QScrollArea();page.setObjectName('page');page.setWidgetResizable(True);page.viewport().setObjectName('workspaceViewport')
         content=QWidget();content.setObjectName('page');page.setWidget(content)
         self.pages.addWidget(page);return content
 
@@ -1149,7 +1153,7 @@ class MainWindow(QMainWindow):
             c=GlassSurface(accounts);c.setObjectName('accountTile');cl=horizontal(c,10,(12,12,12,12))
             title=label(account_name(SETTINGS,a),'cardHeading',True);self.account_titles[a]=title
             st=label('Проверка эталона…','muted',True);self.profile_status[a]=st
-            avatar=label(account_name(SETTINGS,a)[:1].upper(),'accountAvatar');avatar.setAlignment(Qt.AlignCenter);avatar.setFixedSize(38,38);cl.addWidget(avatar)
+            avatar=account_avatar(a,account_name(SETTINGS,a));cl.addWidget(avatar)
             c.avatar=avatar;stack=vertical(space=4);stack.addWidget(title);stack.addWidget(st);cl.addLayout(stack,1)
             raw=saved_counts.get(a,1 if a=='1' else 0)
             n=ProjectCount(raw if type(raw) is int else 0);self.counts[a]=n;cl.addWidget(n);self.account_cards[a]=c
@@ -1267,6 +1271,7 @@ class MainWindow(QMainWindow):
         self.export_worker=ExportWorker(projects,SETTINGS)
         self.export_worker.update.connect(self.export_progress)
         self.export_worker.ready.connect(self.export_finished)
+        self.export_worker.finished.connect(self.auto_deliver_finished_batch)
         self._export_engine_running='remotion'
         self.activity.show()
         self.stage.setText('●  Экспорт видео')
@@ -1313,6 +1318,43 @@ class MainWindow(QMainWindow):
         self.render_export_cards()
         if self.batch_clock:self.batch_clock['export_paths']=paths
         self.end_batch_phase(len(rows),bool(result.get('error')))
+        # Only a successfully completed, newly rendered batch is eligible.
+        self._auto_delivery_paths=paths if not result.get('error') and SETTINGS.get('delivery_mode')=='auto' else set()
+        if self._auto_delivery_paths:self.tg_batch_status.setText('Ролики готовы. Отправляю только эту партию…')
+
+    def auto_deliver_finished_batch(self):
+        if not self._auto_delivery_paths:return
+        if self.export_worker is not None:self.export_worker.wait()
+        paths=self._auto_delivery_paths;self._auto_delivery_paths=set()
+        if SETTINGS.get('delivery_mode')!='auto':return
+        if self.busy():
+            self.tg_batch_status.setText('Автоотправка пропущена: выполняется другая задача. Ролики можно отправить вручную.');return
+        config=load_telegram()
+        try:
+            token=validate_token(config['token']);ids=chat_ids(config['chats'])
+            if token!=validate_token(self.tg_token.text()) or ids!=chat_ids(self.tg_chats.text()):raise ValueError('Несохранённое подключение')
+        except Exception:
+            self.tg_batch_status.setText('Автоотправка не запущена. Сохрани подключение к Telegram и отправь ролики вручную.');return
+        self.refresh_export_list()
+        rows=[r for r in self.export_rows if r['path'] in paths and r['delivery_state']=='ready']
+        if not rows:
+            self.tg_batch_status.setText('Нет новых роликов для автоотправки. Проверь историю.');return
+        self.dispatch_delivery(rows,token,ids)
+
+    def set_delivery_mode(self,index):
+        mode='auto' if index==1 else 'review'
+        if mode=='auto':
+            config=load_telegram()
+            try:
+                token=validate_token(config['token']);ids=chat_ids(config['chats'])
+                if token!=validate_token(self.tg_token.text()) or ids!=chat_ids(self.tg_chats.text()):raise ValueError()
+            except Exception:
+                QMessageBox.information(self,'Сначала подключим Telegram','Сохрани токен и Chat ID, затем включи автоотправку.')
+                self.delivery_mode.blockSignals(True);self.delivery_mode.setCurrentIndex(0);self.delivery_mode.blockSignals(False);return
+            if QMessageBox.question(self,'Отправлять автоматически?','После успешного рендера новая партия будет отправляться без ручной проверки в чаты: '+', '.join(ids)+'. Старые видео не отправятся.')!=QMessageBox.Yes:
+                self.delivery_mode.blockSignals(True);self.delivery_mode.setCurrentIndex(0);self.delivery_mode.blockSignals(False);return
+        SETTINGS['delivery_mode']=mode;save_settings(SETTINGS)
+        self.delivery_hint.setText('Новая партия отправится после успешного рендера.' if mode=='auto' else 'Ты выбираешь, какие ролики отправить.')
 
     def after_render_finished(self):
         if not self.pending_exports:return
@@ -1362,7 +1404,7 @@ class MainWindow(QMainWindow):
 
     def _make_tasks_page(self):
         content=self.scroll_page();l=vertical(content,14,(30,26,30,26))
-        l.addWidget(label('Обработка','heading'));l.addWidget(label('Текущая задача и журнал этой сессии.','muted',True))
+        l.addWidget(label('Завод за работой','hero'));l.addWidget(label('Здесь видно, что происходит с твоими роликами.','muted',True))
         self.task_summary=label('Нет активных задач','cardHeading',True);l.addWidget(self.task_summary)
         self.batch_tasks=label('Время партии появится после запуска','muted',True);l.addWidget(self.batch_tasks)
         self.log=QTextEdit();self.log.setReadOnly(True);self.log.setMinimumHeight(320);self.log.setPlaceholderText('Здесь появятся этапы обработки.');l.addWidget(self.log,1)
@@ -1373,8 +1415,7 @@ class MainWindow(QMainWindow):
 
     def _make_telegram_page(self):
         content=self.scroll_page();l=vertical(content,14,(24,22,24,22))
-        l.addWidget(label('ТикТок Завод','heading'))
-        l.addWidget(label('Отгрузка готовых MP4 в Telegram без сжатия. Отправка только после твоего подтверждения.','muted',True))
+        title=horizontal(space=10);title.addWidget(label('Ролики к отправке','hero'));title.addStretch();l.addLayout(title)
         config=load_telegram()
         c=card();cl=vertical(c,10,(18,16,18,16))
         cl.addWidget(label('ПОДКЛЮЧЕНИЕ БОТА','micro'))
@@ -1388,9 +1429,9 @@ class MainWindow(QMainWindow):
         self.tg_save=btn('Сохранить подключение','secondary',self.telegram_save)
         h.addWidget(self.tg_find);h.addWidget(self.tg_save);cl.addLayout(h)
         self.tg_found=QTextEdit();self.tg_found.setReadOnly(True);self.tg_found.setMaximumHeight(115);self.tg_found.setPlaceholderText('Найденные чаты появятся здесь');cl.addWidget(self.tg_found)
-        l.addWidget(c)
+        self.connection_panel=c;c.hide()
         c=card();cl=vertical(c,10,(18,16,18,16))
-        cl.addWidget(label('ГОТОВЫЙ РОЛИК','micro'))
+        cl.addWidget(label('Добавить отдельный MP4','cardHeading'))
         cl.addWidget(label('Название песни и аккаунт определяются по выбранному MP4. При необходимости можно исправить вручную.','muted',True))
         self.tg_file=QLineEdit();self.tg_file.setReadOnly(True);self.tg_file.setPlaceholderText('Выбери экспортированный MP4')
         h=horizontal(space=8);h.addWidget(self.tg_file,1);h.addWidget(btn('Выбрать MP4','secondary',self.telegram_pick));cl.addLayout(h)
@@ -1404,12 +1445,17 @@ class MainWindow(QMainWindow):
         self.tg_song.textChanged.connect(self.telegram_preview);self.tg_account.currentIndexChanged.connect(self.telegram_preview)
         self.tg_send=btn('Отправить готовый ролик','primary',self.telegram_send);cl.addWidget(self.tg_send)
         self.tg_status=QLabel('До 50 МБ на файл.');self.tg_status.setTextFormat(Qt.PlainText);self.tg_status.setWordWrap(True);cl.addWidget(self.tg_status)
-        l.addWidget(c)
-        review=card();rl=vertical(review,10,(18,16,18,16))
-        rl.addWidget(label('ГОТОВЫЕ ЭКСПОРТЫ · 1080P / 30–60 FPS','micro'))
+        self.manual_delivery_panel=c;c.hide()
+        title.addWidget(btn('Подключение','quiet',lambda:self.connection_panel.setVisible(self.connection_panel.isHidden())))
+        title.addWidget(btn('＋ MP4','quiet',lambda:self.manual_delivery_panel.setVisible(self.manual_delivery_panel.isHidden())))
+        review=QWidget();review.setObjectName('page');rl=vertical(review,10,(0,0,0,0))
+        mode=horizontal(space=10);mode.addWidget(label('Режим отправки','cardHeading'));mode.addStretch()
+        self.delivery_mode=QComboBox();self.delivery_mode.addItems(['С проверкой','Автоматически']);self.delivery_mode.setCurrentIndex(1 if SETTINGS.get('delivery_mode')=='auto' else 0);mode.addWidget(self.delivery_mode);rl.addLayout(mode)
+        self.delivery_hint=label('Новая партия отправится после успешного рендера.' if SETTINGS.get('delivery_mode')=='auto' else 'Ты выбираешь, какие ролики отправить.','muted',True);rl.addWidget(self.delivery_hint)
+        self.delivery_mode.currentIndexChanged.connect(self.set_delivery_mode)
+        rl.addWidget(label('Готовые экспорты','sectionHeading'))
         self.export_location=label(str(export_root(SETTINGS)),'muted',True);self.export_location.setTextInteractionFlags(Qt.TextSelectableByMouse);rl.addWidget(self.export_location)
-        rl.addWidget(btn('Открыть папку готовых видео','secondary',self.open_export_folder))
-        rl.addWidget(label('Отметь проверенные ролики. Ничего не отправляется автоматически.','muted',True))
+        self.export_location.hide();rl.addWidget(btn('Открыть папку видео','quiet',self.open_export_folder),0,Qt.AlignLeft)
         self.export_rows=[];self.export_selected=set();self.export_cards={}
         self.batch_delivery=label('Время последней партии','muted',True);rl.addWidget(self.batch_delivery)
         filters=horizontal(space=8)
@@ -1424,12 +1470,12 @@ class MainWindow(QMainWindow):
         archive.addWidget(btn('Очистить список','secondary',self.clear_export_list));rl.addLayout(archive)
         self.export_count=label('','muted',True);rl.addWidget(self.export_count)
         self.export_list=QWidget();self.export_list.setObjectName('page');self.export_layout=vertical(self.export_list,8)
-        sc=QScrollArea();sc.setWidgetResizable(True);sc.setMinimumHeight(340);sc.setWidget(self.export_list);rl.addWidget(sc)
+        sc=QScrollArea();sc.setObjectName('workspaceScroll');sc.viewport().setObjectName('workspaceViewport');sc.setWidgetResizable(True);sc.setMinimumHeight(300);sc.setWidget(self.export_list);rl.addWidget(sc)
         self.export_search.textChanged.connect(self.render_export_cards);self.export_filter.currentIndexChanged.connect(self.render_export_cards);self.export_state.currentIndexChanged.connect(self.render_export_cards)
         self.export_archive.toggled.connect(self.render_export_cards)
         self.tg_batch_send=btn('Подтвердить и отправить выбранные','primary',self.send_export_selection);rl.addWidget(self.tg_batch_send)
         self.tg_batch_status=label('','muted',True);self.tg_batch_status.setTextFormat(Qt.PlainText);rl.addWidget(self.tg_batch_status)
-        l.addWidget(review);l.addStretch();self.telegram_preview()
+        l.addWidget(review);l.addWidget(self.connection_panel);l.addWidget(self.manual_delivery_panel);l.addStretch();self.telegram_preview()
 
     def open_export_folder(self):
         try:
@@ -1486,21 +1532,20 @@ class MainWindow(QMainWindow):
             if dt.date()!=last:
                 last=dt.date();day='Сегодня' if last==today else 'Вчера' if last==today-timedelta(days=1) else dt.strftime('%d.%m.%Y')
                 self.export_layout.addWidget(label(day,'micro'))
-            box=panel();v=vertical(box,8,(14,12,14,12));h=horizontal(space=9)
+            box=GlassSurface();box.setObjectName('exportRow');v=vertical(box,5,(14,10,14,10));h=horizontal(space=9)
             check=QCheckBox();check.setChecked(row['path'] in self.export_selected);check.setEnabled(row['delivery_state']=='ready');check.setAccessibleName('Выбрать '+row['song'])
             check.toggled.connect(lambda on,p=row['path']:self.toggle_export_selection(p,on));h.addWidget(check,0,Qt.AlignTop)
-            mark=QLabel();mark.setPixmap(icon('projects',{'1':'#3478f6','2':'#9873df','3':'#73b9d9','4':'#3aa66e'}.get(row['account'],'#999999'),28).pixmap(28,28));h.addWidget(mark,0,Qt.AlignTop)
+            mark=account_avatar(row['account'],account_name(SETTINGS,row['account']));h.addWidget(mark,0,Qt.AlignVCenter)
             body=QWidget();b=vertical(body,4)
             title=label(row['song'],'cardHeading',True);title.setTextFormat(Qt.PlainText);b.addWidget(title)
             meta=label(account_name(SETTINGS,row['account'])+' · '+dt.strftime('%d.%m.%Y, %H:%M:%S'),'muted',True);b.addWidget(meta)
-            filename=label(Path(row['path']).name,'muted',True);filename.setTextFormat(Qt.PlainText);filename.setToolTip(row['path']);b.addWidget(filename)
-            h.addWidget(body,1);v.addLayout(h)
-            actions=horizontal(space=8)
+            title.setToolTip(row['path']);h.addWidget(body,1)
+            actions=h
             status={'ready':'К отправке','sent':'✓ Отправлено','pending':'Проверь Telegram','reexport':'Нужен повторный экспорт AAC'}[row['delivery_state']]
-            actions.addWidget(label(status,'successBadge' if row['delivery_state']=='sent' else 'muted'),1)
-            actions.addWidget(btn('Открыть MP4','secondary',lambda checked=False,p=row['path']:QDesktopServices.openUrl(QUrl.fromLocalFile(p))))
-            actions.addWidget(btn('Папка','secondary',lambda checked=False,p=row['path']:QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(p).parent)))))
-            v.addLayout(actions);self.export_layout.addWidget(box);self.export_cards[row['path']]=check
+            actions.addWidget(label(status,'verifiedBadge' if row['delivery_state']=='sent' else 'muted'))
+            actions.addWidget(btn('Смотреть','quiet',lambda checked=False,p=row['path']:QDesktopServices.openUrl(QUrl.fromLocalFile(p))))
+            actions.addWidget(btn('Папка','quiet',lambda checked=False,p=row['path']:QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(p).parent)))))
+            v.addLayout(h);self.export_layout.addWidget(box);self.export_cards[row['path']]=check
         if not rows:self.export_layout.addWidget(label('Нет готовых роликов по выбранным фильтрам.','muted',True))
         self.export_layout.addStretch();self.update_export_count(len(rows))
 
@@ -1520,7 +1565,10 @@ class MainWindow(QMainWindow):
         try:token=validate_token(self.tg_token.text());ids=chat_ids(self.tg_chats.text())
         except Exception:QMessageBox.warning(self,'Отгрузка','Настрой токен и Chat ID.');return
         if QMessageBox.question(self,'Подтвердить отгрузку',f'Отправить {len(rows)} роликов в Telegram?\nЧаты: '+', '.join(ids))!=QMessageBox.Yes:return
-        self.telegram_controls(False);self.tg_batch_status.setText('Отправка…')
+        self.dispatch_delivery(rows,token,ids)
+
+    def dispatch_delivery(self,rows,token,ids):
+        self.telegram_controls(False);self.tg_batch_status.setText('Отправляю ролики…')
         clock=self.batch_clock or {}
         selected_paths={r['path'] for r in rows}
         production_seconds=clock.get('elapsed') if clock.get('phase')=='done' and selected_paths==clock.get('export_paths') else None
@@ -1538,6 +1586,7 @@ class MainWindow(QMainWindow):
     def open_delivery(self,project=None):
         self.change_page(9)
         if project:
+            self.manual_delivery_panel.show()
             self.tg_file.clear()
             i=self.tg_account.findData(str(project.get('account','1')))
             if i>=0:self.tg_account.setCurrentIndex(i)
@@ -1574,10 +1623,12 @@ class MainWindow(QMainWindow):
         try:save_telegram(self.tg_token.text(),self.tg_chats.text())
         except Exception:
             QMessageBox.warning(self,'ТикТок Завод','Проверь токен и числовые Chat ID. Не удалось сохранить подключение.');return
+        if SETTINGS.get('delivery_mode')=='auto':
+            SETTINGS['delivery_mode']='review';save_settings(SETTINGS);self.delivery_mode.setCurrentIndex(0)
         self.tg_status.setText('Подключение сохранено на этом компьютере.')
 
     def telegram_controls(self,enabled):
-        for w in (self.tg_token,self.tg_chats,self.tg_find,self.tg_save,self.tg_send,self.tg_batch_send,self.tg_account,self.tg_song):w.setEnabled(enabled)
+        for w in (self.tg_token,self.tg_chats,self.tg_find,self.tg_save,self.tg_send,self.tg_batch_send,self.tg_account,self.tg_song,self.delivery_mode):w.setEnabled(enabled)
 
     def telegram_find(self):
         if self.busy():return
@@ -1665,8 +1716,10 @@ class MainWindow(QMainWindow):
         w.setWindowFlags(Qt.Widget);w.setAttribute(Qt.WA_TranslucentBackground,False)
         w.setMinimumSize(0,0)
         for title in w.findChildren(TitleBar):title.hide()
-        scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(w)
+        scroll=QScrollArea();scroll.setObjectName('workspaceScroll');scroll.viewport().setObjectName('workspaceViewport');scroll.setWidgetResizable(True);scroll.setWidget(w)
         self.pages.removeWidget(old);self.pages.insertWidget(index,scroll);old.deleteLater()
+        w.setObjectName('embeddedPage')
+        for shell in w.findChildren(QFrame,'windowShell'):shell.setObjectName('editorShell')
         if not isinstance(w,ManualSongDialog):w.rejected.connect(lambda:QTimer.singleShot(0,w.show))
         w.show();return w
 
@@ -1692,7 +1745,7 @@ class MainWindow(QMainWindow):
 
     def _make_settings_page(self):
         content=self.scroll_page();l=vertical(content,19,(29,28,29,25))
-        l.addWidget(label('Настройки','heading'))
+        l.addWidget(label('Настроим под тебя','hero'))
         l.addWidget(label('Настрой один раз, затем загружай только песню.','muted'))
         c=card();form=vertical(c,18,(23,24,23,24))
         form.addWidget(label('ЛОКАЛЬНЫЕ ПРОЕКТЫ','micro'))
@@ -1750,12 +1803,13 @@ class MainWindow(QMainWindow):
 
     def _make_about_page(self):
         content=self.scroll_page();l=vertical(content,16,(29,28,29,25))
-        l.addWidget(label('О приложении','heading'))
+        l.addWidget(label('Твой TikTok Factory','hero'))
         c=card();body=vertical(c,15,(25,24,25,24))
-        body.addWidget(label('TIKTOK FACTORY','cardHeading'))
+        mark=QLabel();mark.setPixmap(QIcon(str(Path(__file__).resolve().parent/'assets'/'app_icon.png')).pixmap(72,72));body.addWidget(mark,0,Qt.AlignLeft)
+        body.addWidget(label('Монтаж без рутины','sectionHeading'))
         body.addWidget(label('Автономный монтаж из локальной медиатеки: музыка, субтитры, эффекты и экспорт Remotion.','muted',True))
-        body.addWidget(label('Видеоряд берётся исключительно из локальной базы.','muted',True))
-        body.addWidget(label('Распознавание вокала и разбиение на фразы может ошибаться — редактор субтитров доступен в боковом меню.','muted',True))
+        body.addWidget(label('Твои материалы, твои стили. Всё работает локально.','muted',True))
+        body.addWidget(label('Текст можно уточнить в редакторе субтитров.','muted',True))
         body.addWidget(label('Версия '+VERSION,'muted'))
         body.addWidget(btn('Открыть журнал ошибок','secondary',self.open_logs),0,Qt.AlignLeft)
         self.updates_btn=btn('↻  Проверить обновления','primary',self.check_updates)

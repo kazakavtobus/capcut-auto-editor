@@ -139,13 +139,13 @@ class ProjectsDialog(QDialog):
         self.rows=[];self.cards=[];self.page_size=24;self.page=0
         l=QVBoxLayout(self);l.setContentsMargins(28,24,28,24);l.setSpacing(16)
         header=QHBoxLayout();titles=QVBoxLayout();titles.setSpacing(5)
-        titles.addWidget(label('Проекты','heading'))
+        titles.addWidget(label('Твои проекты','hero'))
         subtitle=label('История монтажа, готовые видео и быстрый повторный экспорт.','muted');subtitle.setWordWrap(True)
         titles.addWidget(subtitle);header.addLayout(titles,1)
         header.addWidget(button('Обновить',self.refresh));l.addLayout(header)
         metrics=QHBoxLayout();metrics.setSpacing(10);self.metrics={}
         for key,title in [('all','Всего проектов'),('ready','Видео готово'),('draft','Без экспорта')]:
-            box=panel();v=QVBoxLayout(box);v.setContentsMargins(15,12,15,12);v.setSpacing(4)
+            box=QWidget();box.setObjectName('page');v=QVBoxLayout(box);v.setContentsMargins(10,4,10,4);v.setSpacing(4)
             v.addWidget(label(title,'muted'));value=label('0','metric');v.addWidget(value);self.metrics[key]=value;metrics.addWidget(box,1)
         l.addLayout(metrics)
         filters=QHBoxLayout();filters.setSpacing(8)
@@ -156,7 +156,7 @@ class ProjectsDialog(QDialog):
         filters.addWidget(self.account_filter)
         self.state_filter=QComboBox();self.state_filter.addItem('Все статусы','');self.state_filter.addItem('Видео готово','ready');self.state_filter.addItem('Без экспорта','draft');self.state_filter.addItem('Папка недоступна','missing');filters.addWidget(self.state_filter)
         l.addLayout(filters)
-        self.scroll=QScrollArea();self.scroll.setWidgetResizable(True);self.scroll.setMinimumHeight(220)
+        self.scroll=QScrollArea();self.scroll.setObjectName('workspaceScroll');self.scroll.viewport().setObjectName('workspaceViewport');self.scroll.setWidgetResizable(True);self.scroll.setMinimumHeight(220)
         self.body=QWidget();self.body.setObjectName('page');self.grid=QVBoxLayout(self.body);self.grid.setContentsMargins(0,0,8,0);self.grid.setSpacing(10)
         self.scroll.setWidget(self.body);l.addWidget(self.scroll,1)
         footer=QHBoxLayout();self.count_label=label('','muted');footer.addWidget(self.count_label,1)
@@ -205,22 +205,24 @@ class ProjectsDialog(QDialog):
               and q in (r['title']+' '+Path(r['path']).name+' '+r['account_label']).casefold()]
         last=max(0,(len(rows)-1)//self.page_size);self.page=min(self.page,last);offset=self.page*self.page_size
         for row in rows[offset:offset+self.page_size]:
-            card=panel();self.cards.append(card);v=QVBoxLayout(card);v.setContentsMargins(16,14,16,14);v.setSpacing(10)
-            top=QHBoxLayout();glyph=QLabel();glyph.setPixmap(icon('projects','#3478f6',30).pixmap(30,30));top.addWidget(glyph,0,Qt.AlignTop)
+            card=panel();card.setObjectName('projectRow');self.cards.append(card);v=QVBoxLayout(card);v.setContentsMargins(14,10,14,10);v.setSpacing(6)
+            top=QHBoxLayout();from glass_ui import account_avatar
+            glyph=account_avatar(row.get('account','1'),row['account_label']);top.addWidget(glyph,0,Qt.AlignVCenter)
             content=QVBoxLayout();content.setSpacing(5);name=label(row['title'],'cardHeading');name.setWordWrap(True);name.setToolTip(row['path']);content.addWidget(name)
             try:date=datetime.fromtimestamp(float(row['created'])).strftime('%d.%m.%Y · %H:%M')
             except (ValueError,TypeError,OSError,OverflowError):date='Дата неизвестна'
             meta=label(row['account_label']+'  ·  '+date,'muted');meta.setWordWrap(True);content.addWidget(meta);top.addLayout(content,1)
-            status=label({'ready':'✓ Видео готово','draft':'Проект собран','missing':'Папка недоступна'}[row['state']],'successBadge' if row['state']=='ready' else 'muted');top.addWidget(status,0,Qt.AlignTop);v.addLayout(top)
-            actions=QGridLayout();actions.setHorizontalSpacing(8);actions.setVerticalSpacing(8)
+            status=label({'ready':'✓ Видео готово','draft':'Проект собран','missing':'Папка недоступна'}[row['state']],'successBadge' if row['state']=='ready' else 'muted');top.addWidget(status,0,Qt.AlignVCenter)
+            actions=top
             folder=button('Папка проекта',lambda checked=False,r=row:self.open_project(r));folder.setEnabled(row['state']!='missing')
             export=button('Экспортировать',lambda checked=False,r=row:self.export_project(r),row['state']=='draft');export.setEnabled(row['state']!='missing')
-            actions.addWidget(folder,0,0);actions.addWidget(export,0,1)
+            folder.setText('');folder.setIcon(icon('folder','#b79aef'));folder.setToolTip('Открыть папку проекта');folder.setFixedWidth(38)
+            export.setText('Рендер');actions.addWidget(folder);actions.addWidget(export)
             if row['state']=='ready':
                 video=button('Открыть MP4',lambda checked=False,r=row:self.open_video(r),False,'play')
                 deliver=button('К отгрузке',lambda checked=False,r=row:self.deliver_project(r),True,'send')
-                actions.addWidget(video,1,0);actions.addWidget(deliver,1,1)
-            v.addLayout(actions);self.grid.addWidget(card)
+                video.setText('');video.setIcon(icon('play','#b79aef'));video.setToolTip('Смотреть MP4');video.setFixedWidth(38);deliver.setText('Отправить');actions.addWidget(video);actions.addWidget(deliver)
+            v.addLayout(top);self.grid.addWidget(card)
         if not rows:
             empty=label('Нет проектов по выбранным фильтрам.' if self.rows else 'Здесь появятся проекты после первого монтажа.','muted');empty.setAlignment(Qt.AlignCenter);empty.setWordWrap(True);self.grid.addWidget(empty)
         self.grid.addStretch()
@@ -256,16 +258,18 @@ class ProfilesDialog(QDialog):
         from account_names import account_name
         self.titles={};self.states={};self.fonts={}
         l=QVBoxLayout(self);l.setContentsMargins(28,24,28,24);l.setSpacing(14)
-        l.addWidget(label('Профили монтажа','heading'))
+        l.addWidget(label('У каждого аккаунта свой стиль','hero'))
         hint=label('Независимые локальные стили аккаунтов. Шрифты, цветокоррекция, переходы и тайминги применяются движком Remotion.','muted');hint.setWordWrap(True);l.addWidget(hint)
-        for account in ('1','2','3','4'):
+        grid=QGridLayout();grid.setSpacing(12);l.addLayout(grid)
+        from glass_ui import account_avatar
+        for i,account in enumerate(('1','2','3','4')):
             card=panel();v=QVBoxLayout(card);v.setContentsMargins(18,16,18,16)
-            self.titles[account]=label(account_name(self.names,account),'cardHeading');v.addWidget(self.titles[account])
+            head=QHBoxLayout();head.addWidget(account_avatar(account,account_name(self.names,account)));self.titles[account]=label(account_name(self.names,account),'cardHeading');head.addWidget(self.titles[account],1);v.addLayout(head)
             self.states[account]=label('','muted');self.states[account].setWordWrap(True);v.addWidget(self.states[account])
             self.fonts[account]=label('','muted');v.addWidget(self.fonts[account])
             h=QHBoxLayout();h.addWidget(button('Импорт шрифта',lambda checked=False,a=account:self.pick_font(a),True))
             if account=='1':h.addWidget(button('Импорт сохранённого ZIP',lambda checked=False,a=account:self.import_zip(a)))
-            v.addLayout(h);l.addWidget(card)
+            v.addLayout(h);grid.addWidget(card,i//2,i%2)
         l.addStretch();self.refresh()
     def set_names(self,settings):
         from account_names import account_name
