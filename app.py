@@ -1830,6 +1830,57 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
+def packaged_ui_smoke():
+    """Run the actual font and widget path, with durable CI diagnostics."""
+    import json
+    from PySide6.QtCore import qInstallMessageHandler
+    from PySide6.QtGui import QRawFont
+    result_path=Path(os.environ.get('STUDIO_UI_SMOKE_RESULT',str(LOG_FILE.parent/'ui-smoke.json')))
+    result_path.parent.mkdir(parents=True,exist_ok=True)
+    messages=[]
+    result={'ok':False,'stage':'before QApplication','frozen':bool(getattr(sys,'frozen',False))}
+    def save():
+        result_path.write_text(json.dumps(result,ensure_ascii=True,indent=2),encoding='utf-8')
+    def qt_message(mode,context,message):
+        messages.append(str(message))
+        if len(messages)>100:messages.pop(0)
+        if 'Fatal' in str(mode):
+            result['qt_messages']=messages
+            save()
+    save()
+    previous=qInstallMessageHandler(qt_message)
+    try:
+        # Use the same entry point and font loader as the real GUI.
+        QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
+        app=QApplication(sys.argv)
+        app.setStyle('Fusion')
+        result['stage']='font registration';save()
+        apply_appearance(True)
+        family=load_ui_font()
+        registration=app.property('studioFontRegistration') or {}
+        result.update(family=family,registration=registration,platform=app.platformName())
+        raw=QRawFont.fromFont(QFont(family,14))
+        glyphs=raw.glyphIndexesForString('Что сегодня монтируем? 0123456789') if raw.isValid() else []
+        result.update(raw_family=raw.familyName() if raw.isValid() else '',glyphs=list(glyphs))
+        if family!='Inter Tight' or 'Inter Tight' not in registration.get('InterTight.ttf',[]) or not glyphs or not all(glyphs):
+            raise RuntimeError('Bundled Inter Tight Cyrillic font not registered or not selected')
+        result['stage']='render label';save()
+        sample=QLabel('Что сегодня монтируем? 0123456789')
+        sample.setObjectName('hero');sample.resize(800,100);sample.ensurePolished()
+        image=sample.grab().toImage()
+        if image.isNull():raise RuntimeError('Cannot rasterize UI label')
+        result.update(ok=True,stage='complete')
+        return 0
+    except Exception as exc:
+        result.update(error=str(exc),traceback=traceback.format_exc())
+        report_exception(exc,'Packaged UI font smoke test')
+        return 72
+    finally:
+        result['qt_messages']=messages
+        save()
+        qInstallMessageHandler(previous)
+
+
 def main():
     # Bundled FFmpeg and Chromium in the installed Windows EXE distribution.
     if getattr(sys,'frozen',False):
@@ -1868,6 +1919,8 @@ def main():
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('CapCutStudio.Desktop')
         except Exception:
             pass
+    if len(sys.argv)==2 and sys.argv[1]=='--self-test-ui':
+        return packaged_ui_smoke()
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     app=QApplication(sys.argv)
     icon_path = Path(__file__).resolve().parent / 'assets' / 'app_icon.ico'
@@ -1875,15 +1928,6 @@ def main():
         app.setWindowIcon(QIcon(str(icon_path)))
     app.setStyle('Fusion')
     apply_appearance(SETTINGS.get('theme')=='dark')
-    if len(sys.argv)==2 and sys.argv[1]=='--self-test-ui':
-        try:
-            from PySide6.QtGui import QRawFont
-            family=load_ui_font();raw=QRawFont.fromFont(QFont(family,14))
-            if family!='Inter Tight' or not raw.isValid() or not all(raw.glyphIndexesForString('Что сегодня монтируем? 0123456789')):
-                raise RuntimeError('Packaged Cyrillic UI font did not load correctly: '+family)
-            return 0
-        except Exception as exc:
-            report_exception(exc,'Packaged UI font smoke test');return 72
     window=MainWindow()
     app.setWindowIcon(icon('logo','#b78ae5',32))
     window.setWindowIcon(icon('logo','#b78ae5',32))

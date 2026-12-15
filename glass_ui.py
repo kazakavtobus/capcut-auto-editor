@@ -14,8 +14,16 @@ def load_ui_font():
     app=QApplication.instance()
     family=app.property('studioFont')
     if family:return str(family)
-    for p in (Path(__file__).resolve().parent/'assets'/'fonts').glob('*.ttf'):
-        QFontDatabase.addApplicationFont(str(p))
+    font_dir=Path(__file__).resolve().parent/'assets'/'fonts'
+    if getattr(sys,'frozen',False):
+        font_dir=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))/'assets'/'fonts'
+    registered={}
+    for p in sorted(font_dir.glob('*.ttf')):
+        # Loading bytes also avoids platform-specific path handling in Qt's font engine.
+        from PySide6.QtCore import QByteArray
+        font_id=QFontDatabase.addApplicationFontFromData(QByteArray(p.read_bytes()))
+        registered[p.name]=QFontDatabase.applicationFontFamilies(font_id) if font_id>=0 else []
+    app.setProperty('studioFontRegistration',registered)
     installed=QFontDatabase.families()
     # Verify actual glyphs, not just a reported family name.
     for family in ('Inter Tight','Segoe UI','Arial','DejaVu Sans','Noto Sans',*installed):
