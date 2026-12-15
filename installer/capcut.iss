@@ -1,5 +1,5 @@
 #define AppName "TikTok Factory"
-#define AppVersion "10.4.2"
+#define AppVersion "10.5.0"
 [Setup]
 AppId={{7512998B-7421-432D-A898-9C42E6FC38D3}
 AppName={#AppName}
@@ -28,3 +28,16 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\CapCutAutoEditor.exe"; Tasks:
 Name: desktopicon; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Значки:"
 [Run]
 Filename: "{app}\CapCutAutoEditor.exe"; Description: "Запустить {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\CapCutAutoEditor.exe"; Flags: nowait skipifnotsilent runasoriginaluser; Check: StudioUpdate
+
+[Code]
+function StudioUpdate: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if (CompareText(ParamStr(I), '/STUDIOUPDATE') = 0) or
+       (CompareText(ParamStr(I), '/RESTARTAPPLICATIONS') = 0) then
+      Result := True;
+end;

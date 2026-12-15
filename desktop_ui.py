@@ -1,7 +1,7 @@
 """Studio 8.1 desktop components. All workspaces live in one window."""
 from pathlib import Path
-import re, json
-from PySide6.QtCore import Qt,QSize,QRect,QRectF,QByteArray,Signal,QThread
+import re, json, time
+from PySide6.QtCore import Qt,QSize,QRect,QRectF,QByteArray,Signal,QThread,QTimer
 from PySide6.QtGui import QColor,QPainter,QPainterPath,QPen,QPixmap,QIcon,QPalette,QFont,QDesktopServices
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication,QWidget,QFrame,QLabel,QPushButton,QVBoxLayout,QHBoxLayout,
@@ -11,6 +11,11 @@ from PySide6.QtCore import QUrl
 from studio_media import MediaLibrary,CATEGORIES,MIN_FOOTAGE_US
 from studio_ui import theme_style,ImportWorker
 from song_library import SongLibrary,song_hash
+from glass_ui import AnimatedButton, GlassSurface, load_ui_font
+try:
+    from PySide6.QtMultimedia import QMediaPlayer,QVideoSink
+except ImportError:
+    QMediaPlayer=QVideoSink=None
 
 ICONS={
  'montage':'<rect x="3" y="5" width="18" height="15" rx="3"/><path d="m3 10 18 0M8 5l3 5m4-5 3 5"/>',
@@ -24,6 +29,8 @@ ICONS={
  'settings':'<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>',
  'about':'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',
  'plus':'<path d="M12 5v14M5 12h14"/>',
+ 'chevron':'<path d="m6 9 6 6 6-6"/>',
+ 'more':'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
  'search':'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
  'play':'<path d="m9 5 11 7-11 7z"/>',
  'sun':'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>',
@@ -39,6 +46,7 @@ def icon(name,color='#657185',size=20):
 def apply_appearance(dark=False):
     app=QApplication.instance()
     app.setProperty('studioDark',bool(dark))
+    family=load_ui_font()
     p=QPalette()
     bg='#17191e' if dark else '#f5f6f8'
     surface='#22252c' if dark else '#ffffff'
@@ -53,7 +61,7 @@ def apply_appearance(dark=False):
     app.setPalette(p)
     assets=(Path(__file__).resolve().parent/'assets').as_posix()
     # Explicit popup and input colors fix Fusion/native black-on-black controls.
-    app.setStyleSheet(theme_style(dark)+f"""
+    app.setStyleSheet(theme_style(dark).replace("'Inter Tight','Segoe UI'",'"'+family+'"')+f"""
       QMainWindow,QWidget#desktop {{background:{bg};}}
       QFrame#sidebar {{background:{surface};border:none;border-right:1px solid {'#343841' if dark else '#e4e7ed'};border-radius:0;}}
       QFrame#topbar {{background:{surface};border-bottom:1px solid {'#343841' if dark else '#e4e7ed'};}}
@@ -65,7 +73,7 @@ def apply_appearance(dark=False):
       QPushButton#countStep:disabled {{color:{muted};background:{bg};}}
       QLineEdit,QAbstractSpinBox QLineEdit {{color:{text};selection-color:#ffffff;}}
       QAbstractSpinBox {{padding:5px 23px 5px 8px;}}
-      QPushButton#nav {{text-align:left;padding:12px 14px;min-height:20px;border-radius:10px;}}
+      QPushButton#nav {{text-align:left;padding:9px 14px;min-height:20px;border-radius:10px;}}
       QPushButton#primary {{min-height:23px;}}
       QComboBox,QSpinBox,QDoubleSpinBox,QLineEdit {{color:{text};background:{surface};min-height:23px;}}
       QComboBox::drop-down {{subcontrol-origin:padding;subcontrol-position:top right;width:26px;border:none;}}
@@ -85,18 +93,18 @@ def apply_appearance(dark=False):
       QFrame#panel {{background:{surface};border:1px solid {'#343841' if dark else '#e4e7ed'};border-radius:15px;}}
       QFrame#panel[selected="true"] {{border:2px solid #3478f6;}}
       QScrollArea {{background:transparent;border:none;}}
-    """)
+    """+"\n      QLabel#hero {font-size:40px;font-weight:700;}\n      QLabel#sectionHeading {font-size:22px;font-weight:600;}\n      QLabel#tinyMetric {font-size:15px;font-weight:600;}\n      QPushButton#metricButton {background:transparent;border:none;border-radius:8px;padding:4px 6px;font-size:14px;font-weight:600;min-height:22px;}\n      QLabel#accountAvatar {font-size:17px;font-weight:650;background:#e9e3ef;border-radius:12px;color:#74568a;}\n      QFrame#glassPanel,QFrame#songStrip,QFrame#actionStrip,QFrame#metricStrip,QFrame#recentCard,QFrame#accountTile {background:#ffffff;border:1px solid #e6e2eb;border-radius:16px;}\n      QPushButton#quiet {background:transparent;border:none;text-align:left;padding:8px 10px;color:#756582;}\n      QPushButton#songPlay {border:none;background:#e7dcee;color:#70449d;font-size:20px;border-radius:24px;padding:0;}\n      QPushButton#songPlay:disabled {color:#b4adbc;}\n      QFrame#accountTile {border-radius:13px;}\n      QFrame#accountTile[active=\"true\"] {border-color:#a786c0;}\n      QWidget#page {background:transparent;}\n"+("\n      QMainWindow,QWidget#desktop {background:transparent;}\n      QFrame#sidebar {background:rgba(13,12,17,210);border-right:1px solid rgba(255,255,255,18);}\n      QFrame#topbar {background:transparent;border:none;}\n      QFrame#windowShell,QDialog {background:#17141e;}\n      QLabel#hero {color:#faf7ff;}\n      QLabel#muted,QLabel#micro {color:#b2a9bf;}\n      QLabel#accountAvatar {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #5e516a,stop:1 #352e40);color:#f2e5ff;}\n      QFrame#panel,QFrame#card,QFrame#cardGlow,QFrame#smallCard,QFrame#glassPanel,QFrame#songStrip,QFrame#actionStrip,QFrame#metricStrip,QFrame#recentCard {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(83,77,91,139),stop:0.40 rgba(47,44,55,120),stop:1 rgba(34,30,43,142));border:1px solid rgba(255,255,255,24);border-radius:17px;}\n      QFrame#accountTile {background:rgba(255,255,255,12);border:1px solid rgba(255,255,255,20);border-radius:13px;}\n      QFrame#accountTile[active=\"true\"] {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(110,72,148,80),stop:1 rgba(67,48,88,100));border:1px solid #ad79cc;}\n      QFrame#metricStrip {background:rgba(255,255,255,7);border-color:rgba(255,255,255,14);}\n      QPushButton#nav {font-size:14px;color:#b9b1c6;background:transparent;border:1px solid transparent;}\n      QPushButton#nav:hover {background:transparent;}\n      QPushButton#nav:checked {color:#fff;background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #33303b,stop:.76 #322838,stop:1 #762b80);border:1px solid rgba(210,160,245,65);border-right:3px solid #d150e8;border-radius:12px;}\n      QPushButton#primary {color:#fff;background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #9e6dbe,stop:.45 #8651ac,stop:1 #63328a);border:1px solid #ac76cd;border-radius:14px;font-weight:650;font-size:15px;}\n      QPushButton#primary:focus {border:1px solid #d5aceb;}\n      QPushButton#primary:hover {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #b879d8,stop:1 #75439e);}\n      QPushButton#primary:disabled {background:#38303f;color:#82768e;border-color:#49404f;}\n      QPushButton#primary[working=\"true\"] {background:#67428b;color:#fff;border:1px solid #b88ada;}\n      QPushButton#secondary,QPushButton#countStep {background:rgba(255,255,255,12);border:1px solid rgba(255,255,255,23);border-radius:11px;color:#efeaf5;}\n      QPushButton#secondary:disabled,QPushButton#countStep:disabled {color:#81778b;background:rgba(255,255,255,5);}\n      QPushButton#quiet {color:#c4b8d2;}\n      QPushButton#songPlay {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #67546f,stop:1 #403749);color:white;}\n      QPushButton#songPlay:disabled {color:#887b92;background:#322c39;}\n      QLabel#countValue {background:transparent;border:none;color:#eef0f4;}\n      QLineEdit,QComboBox,QDoubleSpinBox,QSpinBox,QTextEdit {background:#26222e;border:1px solid #43394e;border-radius:10px;color:#f1edf5;selection-background-color:#704b91;}\n      QLineEdit:focus,QComboBox:focus,QDoubleSpinBox:focus {border:1px solid #a477c9;}\n      QComboBox QAbstractItemView,QMenu,QListView {background:#25212d;color:#f0ebf5;selection-background-color:#694588;selection-color:white;}\n      QMenu {border:1px solid #4b3b58;border-radius:10px;padding:5px;}\n      QMenu::item {padding:8px 16px;border-radius:6px;}\n      QMenu::item:selected {background:#523965;}\n      QCheckBox::indicator:checked {background:#9e60c5;border-color:#b17ad1;}\n      QProgressBar {background:#322b40;} QProgressBar::chunk {background:#b179d1;}\n      QTableWidget {background:#211d2a;alternate-background-color:#272231;gridline-color:#382e44;selection-background-color:#523a6a;border:1px solid #3f354b;}\n      QHeaderView::section {background:#2c2637;color:#c5b9d1;border:none;}\n      QScrollBar::handle:vertical {background:#4b3b5c;border-radius:4px;}\n" if dark else ""))
 
 def label(text='',kind=None):
     x=QLabel(text)
     if kind:x.setObjectName(kind)
     return x
 def button(text,fn,primary=False,glyph=None):
-    b=QPushButton(text);b.setObjectName('primary' if primary else 'secondary')
+    b=AnimatedButton(text);b.setObjectName('primary' if primary else 'secondary')
     if glyph:b.setIcon(icon(glyph))
     b.setCursor(Qt.PointingHandCursor);b.clicked.connect(fn);return b
 def panel():
-    w=QFrame();w.setObjectName('panel');return w
+    w=GlassSurface();w.setObjectName('panel');return w
 
 class Ring(QWidget):
     def __init__(self,parent=None):
@@ -118,8 +126,8 @@ def dark_theme():
 
 def asset_colors(dark=None,selected=False):
     dark=dark_theme() if dark is None else dark
-    return dict(surface=('#26364e' if dark else '#edf4ff') if selected else ('#252830' if dark else '#ffffff'),
-                border='#3478f6' if selected else ('#3a404b' if dark else '#dfe4eb'),
+    return dict(surface=('#362b43' if dark else '#edf4ff') if selected else ('#25232c' if dark else '#ffffff'),
+                border='#bd83dc' if selected and dark else '#3478f6' if selected else ('#3a3442' if dark else '#dfe4eb'),
                 text='#f0f2f6' if dark else '#20242c',
                 muted='#b4bdca' if dark else '#5e697a',
                 placeholder='#30343c' if dark else '#e8ebf0')
@@ -130,7 +138,7 @@ class ProjectCount(QWidget):
     def __init__(self,value=0,parent=None):
         super().__init__(parent);self._value=-1
         l=QHBoxLayout(self);l.setContentsMargins(0,0,0,0);l.setSpacing(6)
-        self.minus=QPushButton('−');self.plus=QPushButton('+')
+        self.minus=AnimatedButton('−');self.plus=AnimatedButton('+')
         for b in (self.minus,self.plus):
             b.setObjectName('countStep');b.setFixedSize(38,38);b.setCursor(Qt.PointingHandCursor)
         self.number=QLabel();self.number.setObjectName('countValue');self.number.setAlignment(Qt.AlignCenter)
@@ -162,8 +170,8 @@ class AssetDelegate(QStyledItemDelegate):
         path=QPainterPath();path.addRoundedRect(QRectF(r),14,14)
         p.fillPath(path,QColor(c['surface']))
         p.setPen(QPen(QColor(c['border']),2 if selected else 1));p.drawPath(path)
-        # Portrait 9:16 cover fills the card; no dark sidebars or tiny thumbnail.
-        width=r.width()-16;height=min(round(width*16/9),r.height()-76)
+        # Large cinematic crop; the underlying vertical footage is never modified.
+        width=r.width()-16;height=max(60,r.height()-48)
         img=QRect(r.x()+8,r.y()+8,width,height)
         pp=QPainterPath();pp.addRoundedRect(QRectF(img),9,9)
         p.save();p.setClipPath(pp);p.fillRect(img,QColor(c['placeholder']))
@@ -171,75 +179,143 @@ class AssetDelegate(QStyledItemDelegate):
         if key not in self.cache:
             self.cache[key]=QPixmap(key)
             if len(self.cache)>250:self.cache.pop(next(iter(self.cache)))
-        px=self.cache[key]
+        grid=self.parent()
+        px=grid.hover_frame if grid is not None and grid.hover_path==data.get('path') and not grid.hover_frame.isNull() else self.cache[key]
         if not px.isNull():
             scaled=px.scaled(img.size(),Qt.KeepAspectRatioByExpanding,Qt.SmoothTransformation)
             p.drawPixmap(img.x()+(img.width()-scaled.width())//2,img.y()+(img.height()-scaled.height())//2,scaled)
         else:
             p.setPen(QColor(c['muted']));p.drawText(img,Qt.AlignCenter,'Нет превью')
         p.restore()
-        # Fixed, theme-aware footer with complete visible text and clip number.
+        font=QFont(option.font);font.setPixelSize(12);font.setBold(True);p.setFont(font)
+        seconds=max(0,round(data.get('duration_us',0)/1000000));duration=f'{seconds//60:02d}:{seconds%60:02d}'
+        badge=QRect(img.right()-49,img.bottom()-26,42,20);p.setPen(Qt.NoPen);p.setBrush(QColor(12,10,16,205));p.drawRoundedRect(badge,6,6);p.setPen(QColor('#ffffff'));p.drawText(badge,Qt.AlignCenter,duration)
+        if option.state&QStyle.State_MouseOver or selected:
+            if grid is None or grid.hover_path!=data.get('path') or grid.hover_frame.isNull():
+                p.setBrush(QColor(20,16,28,185));p.setPen(Qt.NoPen);p.drawEllipse(img.center(),19,19)
+                p.setBrush(QColor('#ffffff'));play=QPainterPath();center=img.center();play.moveTo(center.x()-4,center.y()-7);play.lineTo(center.x()+7,center.y());play.lineTo(center.x()-4,center.y()+7);play.closeSubpath();p.fillPath(play,QColor('#ffffff'))
+            more=QRect(img.right()-31,img.top()+5,26,23);p.setBrush(QColor(20,16,28,185));p.setPen(Qt.NoPen);p.drawRoundedRect(more,8,8)
+            p.setPen(Qt.NoPen);p.setBrush(QColor('#ffffff'))
+            for dx in (-5,0,5):p.drawEllipse(QRectF(more.center().x()+dx-1.2,more.center().y()-1.2,2.4,2.4))
+        # One clean title line; technical details live in the tooltip.
         footer=img.bottom()+8
         p.setPen(QColor(c['text']))
-        font=QFont(option.font);font.setBold(True);font.setPixelSize(13);p.setFont(font)
+        font=QFont(option.font);font.setBold(False);font.setPixelSize(14);p.setFont(font)
         title=f"{Path(data.get('name','')).stem or 'Видео'} · {int(data.get('idx',0))+1:02d}"
-        p.drawText(QRect(r.x()+10,footer,r.width()-20,20),Qt.AlignVCenter,p.fontMetrics().elidedText(title,Qt.ElideRight,r.width()-20))
-        font.setBold(False);font.setPixelSize(12);p.setFont(font);p.setPen(QColor(c['muted']))
-        p.drawText(QRect(r.x()+10,footer+21,r.width()-20,18),Qt.AlignVCenter,f"{data.get('category','')} · {data.get('duration_us',5000000)/1000000:g} сек")
-        status=('Активен' if data.get('enabled') else 'Исключён')+f" · {data.get('uses',0)} исп."
-        p.drawText(QRect(r.x()+10,footer+40,r.width()-20,17),Qt.AlignVCenter,p.fontMetrics().elidedText(status,Qt.ElideRight,r.width()-20))
+        room=r.width()-20
+        if not data.get('enabled'):
+            room-=18;p.setPen(Qt.NoPen);p.setBrush(QColor('#bd8dce'));p.drawEllipse(r.right()-20,footer+8,7,7);p.setPen(QColor(c['text']))
+        p.drawText(QRect(r.x()+10,footer,room,23),Qt.AlignVCenter,p.fontMetrics().elidedText(title,Qt.ElideRight,room))
         p.restore()
 
 class AssetGrid(QListWidget):
+    menuRequested=Signal(object)
+    def mousePressEvent(self,event):
+        if event.button()==Qt.LeftButton:
+            pos=event.position().toPoint();item=self.itemAt(pos)
+            if item is not None:
+                r=self.visualItemRect(item)
+                if pos.x()>=r.right()-50 and pos.y()<=r.top()+42:
+                    self.setCurrentItem(item);self.menuRequested.emit(pos);event.accept();return
+        super().mousePressEvent(event)
     def __init__(self,parent=None):
         super().__init__(parent)
         self.setViewMode(QListView.IconMode);self.setResizeMode(QListView.Adjust);self.setMovement(QListView.Static)
         self.setWrapping(True);self.setUniformItemSizes(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
-        self.setGridSize(QSize(178,353))
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.setMouseTracking(True);self.viewport().setMouseTracking(True)
+        self.setGridSize(QSize(218,183))
+        self.hover_path='';self.hover_frame=QPixmap();self.hover_candidate='';self.hover_player=None;self.hover_sink=None;self.last_frame=0.
+        self.hover_timer=QTimer(self);self.hover_timer.setSingleShot(True);self.hover_timer.setInterval(420);self.hover_timer.timeout.connect(self.begin_hover)
+        self.verticalScrollBar().valueChanged.connect(lambda _:self.stop_hover())
     def resizeEvent(self,event):
         super().resizeEvent(event)
         available=max(155,self.viewport().width()-4)
-        columns=max(1,available//178)
-        width=min(218,max(150,available//columns))
-        height=round((width-26)*16/9)+90
+        columns=max(1,available//218)
+        width=max(150,available//columns)
+        height=round((width-26)*9/16)+58
         self.setGridSize(QSize(width,height))
+    def mouseMoveEvent(self,event):
+        super().mouseMoveEvent(event)
+        if not QMediaPlayer or self.window().isMinimized() or QApplication.activePopupWidget() is not None:return
+        pos=event.position().toPoint();item=self.itemAt(pos);path=''
+        if item:
+            rect=self.visualItemRect(item)
+            if rect.adjusted(8,8,-8,-48).contains(pos):path=(item.data(Qt.UserRole) or {}).get('path','')
+        if path!=self.hover_candidate:
+            self.stop_hover();self.hover_candidate=path
+            if path:self.hover_timer.start()
+    def begin_hover(self):
+        path=self.hover_candidate
+        if not path or not Path(path).is_file() or not self.isVisible():return
+        if self.hover_player is None:
+            self.hover_player=QMediaPlayer(self);self.hover_sink=QVideoSink(self);self.hover_player.setVideoSink(self.hover_sink)
+            self.hover_player.setLoops(QMediaPlayer.Infinite);self.hover_sink.videoFrameChanged.connect(self.receive_frame)
+        self.hover_path=path;self.last_frame=0.
+        self.hover_player.setSource(QUrl.fromLocalFile(path));self.hover_player.play()
+    def receive_frame(self,frame):
+        if not self.hover_path or not self.isVisible() or not frame.isValid():return
+        now=time.monotonic()
+        if now-self.last_frame<.075:return
+        self.last_frame=now;image=frame.toImage()
+        if not image.isNull():
+            self.hover_frame=QPixmap.fromImage(image.scaled(400,400,Qt.KeepAspectRatio,Qt.SmoothTransformation));self.viewport().update()
+    def stop_hover(self):
+        self.hover_timer.stop();self.hover_candidate='';self.hover_path='';self.hover_frame=QPixmap()
+        if self.hover_player is not None:
+            self.hover_player.stop();self.hover_player.setSource(QUrl())
+        self.viewport().update()
+    def leaveEvent(self,event):self.stop_hover();super().leaveEvent(event)
+    def hideEvent(self,event):self.stop_hover();super().hideEvent(event)
 
 class MediaPage(QWidget):
     task=Signal(str,object)
     def __init__(self,root=None,parent=None):
         super().__init__(parent);self.lib=MediaLibrary(root or None);self.worker=None;self.rows=[]
-        l=QVBoxLayout(self);l.setContentsMargins(30,26,30,26);l.setSpacing(14)
-        h=QHBoxLayout();title=label('Медиатека','heading');h.addWidget(title);h.addStretch()
-        self.add=button('Импорт видео',self.pick,True,'plus');h.addWidget(self.add)
-        self.folder=button('Папка',self.pick_folder);h.addWidget(self.folder);l.addLayout(h)
+        l=QVBoxLayout(self);l.setContentsMargins(38,32,38,28);l.setSpacing(17)
+        h=QHBoxLayout();title=label('Твои материалы','hero');h.addWidget(title);h.addStretch()
+        self.add=button('Добавить материалы',self.pick,True,'plus');h.addWidget(self.add)
+        self.folder=button('',self.import_menu,glyph='more');self.folder.setFixedWidth(40);self.folder.setToolTip('Импорт папки и категория');h.addWidget(self.folder);l.addLayout(h)
         self.summary=label('','muted');l.addWidget(self.summary)
         controls=QHBoxLayout();self.search=QLineEdit();self.search.setPlaceholderText('Поиск по названию');self.search.addAction(icon('search'),QLineEdit.LeadingPosition);controls.addWidget(self.search,2)
         self.filter=QComboBox();self.filter.addItems(['Все категории',*CATEGORIES]);controls.addWidget(self.filter,1)
         self.category=QComboBox();self.category.addItems(list(CATEGORIES));self.category.setToolTip('Категория новых импортируемых материалов')
-        controls.addWidget(label('Импорт как:','muted'));controls.addWidget(self.category,1);l.addLayout(controls)
+        self.category.setParent(self);self.category.hide();self.sort=QComboBox();self.sort.addItems(['По названию','По длительности','Последние использованные']);controls.addWidget(self.sort,1);l.addLayout(controls)
         self.grid=AssetGrid();self.grid.setObjectName('assets');self.grid.setItemDelegate(AssetDelegate(self.grid))
-        self.grid.setSelectionMode(QListWidget.SingleSelection);self.grid.itemDoubleClicked.connect(lambda _:self.preview());l.addWidget(self.grid,1)
+        self.grid.setSelectionMode(QListWidget.SingleSelection);self.grid.itemDoubleClicked.connect(lambda _:self.preview());self.grid.setContextMenuPolicy(Qt.CustomContextMenu);self.grid.customContextMenuRequested.connect(self.asset_menu);self.grid.menuRequested.connect(self.asset_menu);l.addWidget(self.grid,1)
         self.empty=label('Медиатека пуста. Добавь свои исходники, чтобы создать ЧБ-фрагменты от трёх до пяти секунд.','muted');self.empty.setWordWrap(True);l.addWidget(self.empty)
-        actions=QHBoxLayout()
-        for title,fn in [('Просмотр',self.preview),('Переименовать исходник',self.rename),('Вкл. / исключить',self.toggle),('Удалить…',self.delete)]:
-            actions.addWidget(button(title,fn))
-        actions.addStretch();l.addLayout(actions)
-        self.status=label('Готово к импорту','muted');self.status.setWordWrap(True);l.addWidget(self.status)
+        self.asset_hint=label('Наведи для просмотра · Двойной клик — открыть','muted');l.addWidget(self.asset_hint)
+        self.status=label('','muted');self.status.setWordWrap(True);self.status.hide();l.addWidget(self.status)
         self.progress=QProgressBar();self.progress.setRange(0,100);self.progress.hide();l.addWidget(self.progress)
-        self.search.textChanged.connect(self.refresh);self.filter.currentTextChanged.connect(self.refresh);self.setAcceptDrops(True);self.refresh()
+        self.search.textChanged.connect(self.refresh);self.filter.currentTextChanged.connect(self.refresh);self.sort.currentIndexChanged.connect(self.refresh);self.setAcceptDrops(True);self.refresh()
     def refresh(self,*args):
         allrows=self.lib.clips();q=self.search.text().casefold().strip();category=self.filter.currentText()
         self.rows=[r for r in allrows if (category=='Все категории' or r['category']==category) and q in r['name'].casefold()]
+        if self.sort.currentIndex()==1:self.rows.sort(key=lambda r:r.get('duration_us',0),reverse=True)
+        elif self.sort.currentIndex()==2:self.rows.sort(key=lambda r:r.get('last_use') or 0,reverse=True)
         usable=sum(bool(r["enabled"]) and r["duration_us"]>=MIN_FOOTAGE_US for r in allrows)
         short=sum(r["duration_us"]<MIN_FOOTAGE_US for r in allrows)
-        self.summary.setText(f'{len(allrows)} фрагментов · {usable} доступно для монтажа · {short} короче 3 сек. · {len(set(r["source"] for r in allrows))} исходников')
-        self.grid.clear()
+        self.summary.setText(f'{len(allrows)} фрагментов · {usable} доступны для монтажа');self.summary.setToolTip(f'{short} короче 3 сек. · {len(set(r["source"] for r in allrows))} исходников')
+        self.grid.stop_hover();self.grid.clear()
         for r in self.rows:
-            item=QListWidgetItem();item.setData(Qt.UserRole,r);item.setToolTip(f"{r['name']} · Фрагмент {r['idx']+1}");self.grid.addItem(item)
+            item=QListWidgetItem();item.setData(Qt.UserRole,r)
+            state='В монтаже' if r.get('enabled') else 'Исключён из монтажа'
+            item.setToolTip(f"{r['name']} · Фрагмент {r['idx']+1}\n{r['category']} · {state} · Использований: {r.get('uses',0)}")
+            self.grid.addItem(item)
         self.empty.setVisible(not self.rows)
         self.empty.setText('Нет подходящих материалов.' if allrows else 'Медиатека пуста. Добавь свои исходники или перетащи их сюда.')
+    def import_menu(self):
+        menu=QMenu(self);menu.addAction('Добавить папку',self.pick_folder);sub=menu.addMenu('Категория импорта')
+        for i in range(self.category.count()):
+            action=sub.addAction(self.category.itemText(i));action.setCheckable(True);action.setChecked(i==self.category.currentIndex());action.triggered.connect(lambda _=False,index=i:self.category.setCurrentIndex(index))
+        menu.exec(self.folder.mapToGlobal(self.folder.rect().bottomLeft()))
+    def asset_menu(self,pos):
+        item=self.grid.itemAt(pos)
+        if not item:return
+        self.grid.stop_hover();self.grid.setCurrentItem(item);menu=QMenu(self)
+        for title,fn in [('Предпросмотр',self.preview),('Переименовать исходник',self.rename),('Включить / исключить',self.toggle),('Удалить…',self.delete)]:menu.addAction(title,fn)
+        menu.exec(self.grid.viewport().mapToGlobal(pos))
     def selected(self):
         item=self.grid.currentItem();return item.data(Qt.UserRole) if item else None
     def pick(self):
@@ -256,7 +332,7 @@ class MediaPage(QWidget):
         host=self.window()
         if hasattr(host,'busy') and host.busy():
             self.status.setText('Сначала заверши монтаж.');return
-        self.add.setEnabled(False);self.folder.setEnabled(False);self.progress.show();self.progress.setRange(0,0)
+        self.grid.stop_hover();self.status.show();self.add.setEnabled(False);self.folder.setEnabled(False);self.progress.show();self.progress.setRange(0,0)
         self.worker=ImportWorker(self.lib,paths,self.category.currentText())
         self.worker.status.connect(self.on_status);self.worker.done.connect(self.done);self.worker.start()
         self.task.emit('Импорт медиатеки',None)
@@ -274,7 +350,7 @@ class MediaPage(QWidget):
         if errors:QMessageBox.warning(self,'Импорт','\n'.join(errors)[:2000])
     def preview(self):
         r=self.selected()
-        if r:QDesktopServices.openUrl(QUrl.fromLocalFile(r['path']))
+        if r:self.grid.stop_hover();QDesktopServices.openUrl(QUrl.fromLocalFile(r['path']))
     def busy(self):
         host=self.window()
         return bool(self.worker and self.worker.isRunning()) or bool(hasattr(host,'busy') and host.busy())
@@ -301,7 +377,7 @@ class SongsPage(QWidget):
     def __init__(self,host,root=None):
         super().__init__();self.host=host;self.lib=MediaLibrary(root or None);self.library=SongLibrary();self.entries=[]
         l=QVBoxLayout(self);l.setContentsMargins(30,26,30,26);l.setSpacing(14)
-        h=QHBoxLayout();h.addWidget(label('Песни','heading'));h.addStretch();h.addWidget(button('Добавить песню',lambda:host.open_manual(),True,'plus'));l.addLayout(h)
+        h=QHBoxLayout();h.addWidget(label('Твоя музыка','hero'));h.addStretch();h.addWidget(button('Добавить песню',lambda:host.open_manual(),True,'plus'));l.addLayout(h)
         self.summary=label('','muted');l.addWidget(self.summary)
         self.search=QLineEdit();self.search.setPlaceholderText('Поиск песни');self.search.addAction(icon('search'),QLineEdit.LeadingPosition);l.addWidget(self.search)
         self.list=QListWidget();self.list.setSpacing(5);l.addWidget(self.list,1)
