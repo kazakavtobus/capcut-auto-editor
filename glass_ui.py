@@ -137,11 +137,12 @@ class GlassSwitch(QCheckBox):
             p.setBrush(Qt.NoBrush);p.setPen(QPen(QColor('#aa78c8'),1));p.drawRoundedRect(QRectF(self.rect()).adjusted(0,0,-1,-1),8,8)
 
 def fade_page(page):
-    # Only ordinary widget pages are passed in. No graphics effect on QWebEngine.
-    old=page.graphicsEffect()
-    if old is not None:return
-    effect=QGraphicsOpacityEffect(page);page.setGraphicsEffect(effect);effect.setOpacity(.84)
-    anim=QPropertyAnimation(effect,b'opacity',effect);anim.setDuration(155)
-    anim.setStartValue(.84);anim.setEndValue(1.);anim.setEasingCurve(QEasingCurve.OutCubic)
-    anim.finished.connect(lambda:page.setGraphicsEffect(None) if page.graphicsEffect() is effect else None)
-    anim.start()
+    # Reuse a disabled effect instead of deleting a running QObject in its slot.
+    if not hasattr(page,'_fade_effect'):
+        if page.graphicsEffect() is not None:return
+        effect=QGraphicsOpacityEffect(page);page.setGraphicsEffect(effect)
+        anim=QPropertyAnimation(effect,b'opacity',effect);anim.setDuration(155)
+        anim.setStartValue(.84);anim.setEndValue(1.);anim.setEasingCurve(QEasingCurve.OutCubic)
+        anim.finished.connect(lambda:effect.setEnabled(False))
+        page._fade_effect=effect;page._fade_animation=anim
+    page._fade_animation.stop();page._fade_effect.setOpacity(.84);page._fade_effect.setEnabled(True);page._fade_animation.start()

@@ -1028,7 +1028,7 @@ class MainWindow(QMainWindow):
         self.breadcrumb=label('Монтаж','cardHeading');top.addWidget(self.breadcrumb);top.addStretch()
         self.header.status=label('Готово к работе','muted');top.addWidget(self.header.status)
         self.ring=Ring();self.ring.setFixedSize(32,32);self.ring.set_value(0);top.addWidget(self.ring)
-        top.addWidget(btn('Обработка','secondary',lambda:self.change_page(8)))
+        top.addWidget(btn('Обработка','quiet',lambda:self.change_page(8)))
         mainlayout.addWidget(self.header)
         self.pages=QStackedWidget();mainlayout.addWidget(self.pages,1)
         self._make_nav()
@@ -1047,9 +1047,9 @@ class MainWindow(QMainWindow):
         l.addSpacing(20)
         self.nav={};self.nav_data={}
         for title,index,key in [('Монтаж',0,'montage'),('Медиатека',3,'media'),('Песни',4,'songs'),('Субтитры',5,'captions'),('Эталоны',6,'profiles'),('Проекты',7,'projects'),('Отгрузка',9,'send'),('Обработка',8,'tasks'),('Настройки',1,'settings'),('О программе',2,'about')]:
+            if index==8:l.addStretch()
             b=btn(title,'nav',lambda _=False,i=index:self.change_page(i));b.setCheckable(True);b.setToolTip(title)
             self.nav[index]=b;self.nav_data[index]=(title,key);l.addWidget(b)
-        l.addStretch()
         self.theme_toggle=btn('Сменить тему','nav',self.toggle_theme)
         self.theme_toggle.setIcon(icon('sun'));l.addWidget(self.theme_toggle)
         self.version_label=label('Версия '+VERSION,'muted');l.addWidget(self.version_label)
@@ -1088,10 +1088,8 @@ class MainWindow(QMainWindow):
         greeting.addLayout(intro,1)
         self.metric_strip=QFrame();self.metric_strip.setObjectName('metricStrip')
         stats=horizontal(self.metric_strip,12,(12,8,12,8))
-        for key,title,glyph in [('asset_metric','Фрагменты','media'),('song_metric','Песни','songs'),('project_metric','Проекты','projects')]:
-            block=QWidget();block.setToolTip(title+' в локальной базе');bl=horizontal(block,5)
-            sym=QLabel();sym.setPixmap(icon(glyph,'#a78ebc',17).pixmap(17,17));bl.addWidget(sym)
-            value=label('—','tinyMetric');setattr(self,key,value);bl.addWidget(value);stats.addWidget(block)
+        for key,title,glyph,page in [('asset_metric','Фрагменты','media',3),('song_metric','Песни','songs',4),('project_metric','Проекты','projects',7)]:
+            value=btn('—','metricButton',lambda _=False,i=page:self.change_page(i));value.setToolTip(title+' в локальной базе');value.setAccessibleName(title);value.setIcon(icon(glyph,'#a78ebc',17));setattr(self,key,value);stats.addWidget(value)
         greeting.addWidget(self.metric_strip,0,Qt.AlignTop);l.addLayout(greeting)
         self.drop=DropZone(self.open_library);self.drop.chosen.connect(self.set_audio);l.addWidget(self.drop)
         self.file_name=label('');self.file_name.hide();l.addWidget(self.file_name)
@@ -1459,6 +1457,7 @@ class MainWindow(QMainWindow):
 
     def open_manual(self,audio=None):
         if self.busy():return
+        if self.drop.player:self.drop.player.pause()
         if self.manual_page is not None:
             if QMessageBox.question(self,'Открыть другую песню?','Несохранённые изменения текущего редактора будут потеряны.')!=QMessageBox.Yes:
                 self.pages.setCurrentIndex(5);return
