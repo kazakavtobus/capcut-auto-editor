@@ -379,7 +379,7 @@ def settings_file() -> Path:
     return CONFIG_DIR/'settings.json'
 
 def load_settings() -> dict:
-    default={'provider':'local','api_key':'','theme':'light','media_root':'','auto_export':False,'export_root':'',
+    default={'provider':'local','api_key':'','theme':'dark','ui_revision':0,'montage_hidden_accounts':[],'montage_counts':{},'media_root':'','auto_export':False,'export_root':'',
              'account_1_name':'Unison Muz','account_2_name':'Аккаунт 2',
              'projects_folder':str(Path(os.environ.get('LOCALAPPDATA',str(Path.home()))) /
                       'CapCut'/'User Data'/'Projects'/'com.lveditor.draft'),
@@ -389,6 +389,8 @@ def load_settings() -> dict:
         data=json.loads(p.read_text(encoding='utf-8'))
         default.update({k:v for k,v in data.items() if k in default and isinstance(v,type(default[k]))})
     except (OSError,json.JSONDecodeError):pass
+    if default['ui_revision']<1:
+        default['theme']='dark';default['ui_revision']=1
     if default['account_1_name']=='Аккаунт 1':default['account_1_name']='Unison Muz'
     if default['whisper_model']=='small':
         default['whisper_model']='medium'
