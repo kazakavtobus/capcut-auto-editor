@@ -19,5 +19,20 @@ def main():
             data=response.read(5_000_000)
         if not valid(data,sha):raise RuntimeError('Unexpected font asset digest: '+name)
         dest.write_bytes(data)
-    print('Pinned font and OFL license verified.')
+    # Regenerate the icon consistently for window, taskbar, executable and installer.
+    import os
+    os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtGui import QImage,QPainter
+    from PySide6.QtSvg import QSvgRenderer
+    from PySide6.QtCore import Qt
+    from PIL import Image
+    q=QApplication.instance() or QApplication([])
+    assets=directory.parent
+    image=QImage(256,256,QImage.Format_ARGB32);image.fill(Qt.transparent)
+    painter=QPainter(image);QSvgRenderer(str(assets/'factory-icon.svg')).render(painter);painter.end()
+    if not image.save(str(assets/'app_icon.png')):raise RuntimeError('Icon rasterization failed')
+    with Image.open(assets/'app_icon.png') as raster:
+        raster.save(assets/'app_icon.ico',sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
+    print('Pinned font, OFL license and app icon verified.')
 if __name__=='__main__':main()

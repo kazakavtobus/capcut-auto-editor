@@ -77,28 +77,28 @@ class WaveformTimeline(QWidget):
     def paintEvent(self,event):
         p=QPainter(self);p.setRenderHint(QPainter.Antialiasing)
         dark=bool(QApplication.instance().property('studioDark'))
-        p.fillRect(self.rect(),QColor('#20232b' if dark else '#f0f3f8'))
+        p.fillRect(self.rect(),QColor('#1a102f' if dark else '#f0f3f8'))
         w=max(1,self.width()-28)
         p.setPen(QColor('#9ca8bb' if dark else '#657185'))
         raw=self.span/max(2,w//85);step=next((s for s in (.1,.2,.5,1,2,5,10,15,30,60,120) if s>=raw),120)
         tick=math.ceil(self.view_start/step)*step
         while tick<=self.view_start+self.span+.00001:
             x=round(self._x(tick));p.drawText(x+3,17,f'{int(tick//60):02d}:{tick%60:04.1f}')
-            p.setPen(QPen(QColor('#343b48' if dark else '#d6dde7'),1));p.drawLine(x,23,x,186);p.setPen(QColor('#9ca8bb' if dark else '#657185'));tick+=step
-        p.fillRect(14,29,w,82,QColor('#2b3445' if dark else '#dde7f5'))
+            p.setPen(QPen(QColor('#422e60' if dark else '#d6dde7'),1));p.drawLine(x,23,x,186);p.setPen(QColor('#9ca8bb' if dark else '#657185'));tick+=step
+        p.fillRect(14,29,w,82,QColor('#2b1c48' if dark else '#dde7f5'))
         if self.peaks:
             for n in range(w):
                 t=self._sec(n+14);i=min(len(self.peaks)-1,int(t/self.duration*len(self.peaks)))
                 h=min(74,3+self.peaks[i]*96)
-                p.setPen(QPen(QColor('#3478f6' if t<self.position else '#8da5c7'),1))
+                p.setPen(QPen(QColor('#b88df1' if t<self.position else '#9179b9'),1))
                 p.drawLine(n+14,int(70-h/2),n+14,int(70+h/2))
-        p.fillRect(14,119,w,61,QColor('#191d25' if dark else '#e3e8f1'))
+        p.fillRect(14,119,w,61,QColor('#160e29' if dark else '#e3e8f1'))
         for i,row in enumerate(self.rows):
             left=max(14,round(self._x(float(row['start']))));right=min(self.width()-14,round(self._x(float(row['end']))))
             if right<=left:continue
             selected=self._row_index(i)==self.selected
             active=float(row['start'])<=self.position<float(row['end'])
-            p.setPen(QPen(QColor('#a8c8ff' if selected else '#7084a2'),1));p.setBrush(QColor('#2369df' if selected else '#405575' if dark else '#b8cfee'))
+            p.setPen(QPen(QColor('#dac4ff' if selected else '#7084a2'),1));p.setBrush(QColor('#8051cd' if selected else '#503779' if dark else '#b8cfee'))
             p.drawRoundedRect(QRectF(left,123,right-left,51),5,5)
             if selected and right-left>=15:
                 p.fillRect(left+2,132,4,32,QColor('#ffffff'));p.fillRect(right-6,132,4,32,QColor('#ffffff'))
@@ -108,7 +108,7 @@ class WaveformTimeline(QWidget):
             if right-left>75:p.drawText(left+9,163,f"{float(row['end'])-float(row['start']):.2f} с")
             if active:p.fillRect(left+3,170,max(0,right-left-6),2,QColor('#a8d2ff'))
         if self.view_start<=self.position<=self.view_start+self.span:
-            px=round(self._x(self.position));p.setPen(QPen(QColor('#ffffff' if dark else '#2369df'),2));p.drawLine(px,21,px,186);p.fillRect(px-4,20,9,7,QColor('#3478f6'))
+            px=round(self._x(self.position));p.setPen(QPen(QColor('#ffffff' if dark else '#8051cd'),2));p.drawLine(px,21,px,186);p.fillRect(px-4,20,9,7,QColor('#b88df1'))
         p.end()
     def _find_caption(self,x):
         for i,r in enumerate(self.rows):
@@ -153,7 +153,7 @@ class WaveformTimeline(QWidget):
 
 def timeline_panel(wave):
     box=QWidget();l=QVBoxLayout(box);l.setContentsMargins(0,0,0,0);l.setSpacing(6)
-    h=QHBoxLayout();h.addWidget(QLabel('ТАЙМЛАЙН'));h.addStretch()
+    h=QHBoxLayout();h.addWidget(QLabel('Таймлайн'));h.addStretch()
     minus=QPushButton('−');plus=QPushButton('+');zoom=QSlider(Qt.Horizontal);zoom.setRange(10,120);zoom.setValue(10);zoom.setFixedWidth(120)
     minus.clicked.connect(lambda:zoom.setValue(max(10,zoom.value()-10)));plus.clicked.connect(lambda:zoom.setValue(min(120,zoom.value()+10)))
     h.addWidget(minus);h.addWidget(zoom);h.addWidget(plus);l.addLayout(h);l.addWidget(wave)
@@ -163,7 +163,7 @@ def timeline_panel(wave):
         scroll.setRange(0,round(max(0,wave.duration-wave.span)*1000));scroll.setPageStep(round(wave.span*1000));scroll.setValue(round(wave.view_start*1000));zoom.setValue(round(wave.zoom*10))
         scroll.blockSignals(False);zoom.blockSignals(False)
     wave.viewChanged.connect(sync);zoom.valueChanged.connect(lambda v:wave.set_zoom(v/10));scroll.valueChanged.connect(lambda v:wave.set_view(v/1000));sync()
-    hint=QLabel('За середину — переместить · за края — изменить длительность · Ctrl + колесо — масштаб');hint.setWordWrap(True);hint.setObjectName('muted');l.addWidget(hint);return box
+    hint=QLabel('За середину — переместить · за края — изменить длительность · Ctrl + колесо — масштаб');hint.setWordWrap(True);hint.setObjectName('muted');hint.setToolTip(hint.text());hint.hide();l.addWidget(hint);return box
 
 class PhrasePreview(QLabel):
     """Neutral portrait canvas; uses the exact same rasterizer as export."""

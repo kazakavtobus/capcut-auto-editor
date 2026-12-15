@@ -1,8 +1,8 @@
 """Glass-inspired native Qt surfaces, subtle motion and safe playback shortcuts."""
-from PySide6.QtCore import Qt, QObject, QEvent, Property, QPropertyAnimation, QEasingCurve, QRectF, QProcess, Signal, QSize, QPointF
+from PySide6.QtCore import Qt, QObject, QEvent, Property, QPropertyAnimation, QEasingCurve, QRectF, QProcess, Signal, QSize, QPointF, QPoint
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QRadialGradient, QLinearGradient, QPen, QPixmap, QFont, QFontDatabase, QRawFont
 from PySide6.QtWidgets import (QApplication,QWidget,QPushButton,QLineEdit,QTextEdit,QPlainTextEdit,
-    QAbstractSpinBox,QAbstractItemView,QComboBox,QSizePolicy,QCheckBox,QGraphicsOpacityEffect,QFrame)
+    QAbstractSpinBox,QAbstractItemView,QComboBox,QSizePolicy,QCheckBox,QGraphicsOpacityEffect,QFrame,QLabel,QHBoxLayout)
 import array, math, sys
 from pathlib import Path
 
@@ -40,7 +40,7 @@ def load_ui_font():
 class GlassBackdrop(QWidget):
     """Cache the ambient image at display DPI; no frame-by-frame blur of the window."""
     def __init__(self,parent=None):
-        super().__init__(parent);self._cache=None;self._key=None
+        super().__init__(parent);self._cache=None;self._key=None;self.frost=None
     def paintEvent(self,event):
         p=QPainter(self)
         w,h=max(1,self.width()),max(1,self.height());dpr=self.devicePixelRatioF()
@@ -50,8 +50,8 @@ class GlassBackdrop(QWidget):
             q=QPainter(pix);q.setRenderHint(QPainter.Antialiasing)
             if not dark():q.fillRect(0,0,w,h,QColor('#f5f6f8'))
             else:
-                base=QLinearGradient(0,0,w,h);base.setColorAt(0,QColor('#18161e'));base.setColorAt(.55,QColor('#101015'));base.setColorAt(1,QColor('#181320'));q.fillRect(0,0,w,h,base)
-                for x,y,r,color in ((.93,.74,.50,QColor(100,50,140,80)),(.59,.02,.57,QColor(100,79,148,65)),(.12,1.10,.40,QColor(96,44,138,55))):
+                base=QLinearGradient(0,0,w,h);base.setColorAt(0,QColor('#15102b'));base.setColorAt(.55,QColor('#0c0b19'));base.setColorAt(1,QColor('#231036'));q.fillRect(0,0,w,h,base)
+                for x,y,r,color in ((.96,.72,.56,QColor(137,40,198,120)),(.59,.02,.57,QColor(68,66,182,105)),(.03,.24,.42,QColor(99,47,190,115)),(.12,1.10,.40,QColor(122,40,167,90))):
                     halo=QRadialGradient(w*x,h*y,max(w,h)*r);halo.setColorAt(0,color);halo.setColorAt(1,QColor(0,0,0,0));q.fillRect(0,0,w,h,halo)
                 # A distant, softly glowing optical ribbon along the far-right edge.
                 q.setPen(Qt.NoPen)
@@ -61,6 +61,10 @@ class GlassBackdrop(QWidget):
                 for width,alpha in ((46,5),(26,8),(12,13),(4,30),(1,94)):
                     pen=QPen(QColor(193,117,239,alpha),width);pen.setCapStyle(Qt.RoundCap);q.setPen(pen);q.drawPath(edge)
             q.end();self._cache=pix;self._key=key
+            # A blurred copy of the actual background, cached per size / DPI.
+            small=pix.toImage().scaled(max(1,w//14),max(1,h//14),Qt.IgnoreAspectRatio,Qt.SmoothTransformation)
+            small.setDevicePixelRatio(1)
+            self.frost=QPixmap.fromImage(small.scaled(w,h,Qt.IgnoreAspectRatio,Qt.SmoothTransformation));self.frost.setDevicePixelRatio(1)
         p.drawPixmap(0,0,self._cache)
 
 class GlassSurface(QFrame):
@@ -71,15 +75,23 @@ class GlassSurface(QFrame):
         p=QPainter(self);p.setRenderHint(QPainter.Antialiasing)
         r=QRectF(self.rect()).adjusted(.7,.7,-.7,-.7)
         if r.width()<4 or r.height()<4:return
-        radius=13 if self.objectName()=='accountTile' else 17
+        name=self.objectName()
+        radius=24 if name=='sidebar' else 13 if name in ('accountTile','songRow','projectRow','exportRow') else 19
         path=QPainterPath();path.addRoundedRect(r,radius,radius)
         p.setClipPath(path)
+        root=self.parentWidget()
+        while root is not None and not isinstance(root,GlassBackdrop):root=root.parentWidget()
+        if root is not None and root.frost is not None:
+            origin=self.mapTo(root,QPoint(0,0));p.drawPixmap(QRectF(self.rect()),root.frost,QRectF(origin.x(),origin.y(),self.width(),self.height()))
+            p.fillPath(path,QColor(12,9,24,125 if name=='sidebar' else 70))
         light=QLinearGradient(0,0,r.width(),r.height())
-        light.setColorAt(0,QColor(223,211,255,16));light.setColorAt(.35,QColor(255,255,255,3));light.setColorAt(.72,QColor(255,255,255,0));light.setColorAt(1,QColor(187,103,236,10))
+        light.setColorAt(0,QColor(183,167,255,31));light.setColorAt(.28,QColor(124,101,227,12));light.setColorAt(.66,QColor(55,30,113,6));light.setColorAt(1,QColor(194,83,251,26))
         p.fillPath(path,light);p.setClipping(False)
         outline=QLinearGradient(0,0,r.width()*.4,r.height())
-        outline.setColorAt(0,QColor(222,212,247,78));outline.setColorAt(.43,QColor(255,255,255,13));outline.setColorAt(1,QColor(180,116,221,28))
+        outline.setColorAt(0,QColor(217,199,255,125));outline.setColorAt(.43,QColor(144,112,206,27));outline.setColorAt(1,QColor(203,114,252,76))
         p.setBrush(Qt.NoBrush);p.setPen(QPen(outline,1));p.drawPath(path)
+        if self.property('selected') or self.property('active'):
+            p.setPen(QPen(QColor('#b68afa'),1.4));p.drawPath(path)
 
 class AnimatedButton(QPushButton):
     def __init__(self,text='',parent=None):
@@ -207,3 +219,45 @@ def fade_page(page):
         anim.finished.connect(lambda:effect.setEnabled(False))
         page._fade_effect=effect;page._fade_animation=anim
     page._fade_animation.stop();page._fade_effect.setOpacity(.84);page._fade_effect.setEnabled(True);page._fade_animation.start()
+
+
+class WindowChrome(QFrame):
+    def __init__(self,host,parent=None):
+        super().__init__(parent);self.host=host;self.setObjectName('windowChrome');self.setFixedHeight(39)
+        self.controls=QHBoxLayout(self);self.controls.setContentsMargins(12,0,7,0);self.controls.setSpacing(5)
+        self.controls.addStretch()
+        for title,tip,action in [('−','Свернуть',host.showMinimized),('□','Развернуть',self.toggle),('×','Закрыть',host.close)]:
+            b=AnimatedButton(title,self);b.setObjectName('windowClose' if title=='×' else 'windowControl');b.setFixedSize(38,30);b.setToolTip(tip);b.clicked.connect(action);self.controls.addWidget(b)
+    def toggle(self):
+        if self.host.isMaximized():self.host.showNormal()
+        else:self.host.showMaximized()
+    def mousePressEvent(self,event):
+        if event.button()==Qt.LeftButton and self.host.windowHandle():
+            self.host.windowHandle().startSystemMove();event.accept();return
+        super().mousePressEvent(event)
+    def mouseDoubleClickEvent(self,event):
+        if event.button()==Qt.LeftButton:self.toggle();event.accept();return
+        super().mouseDoubleClickEvent(event)
+
+class EdgeResize(QObject):
+    def __init__(self,host):
+        super().__init__(host);self.host=host;QApplication.instance().installEventFilter(self)
+    def eventFilter(self,obj,event):
+        if event.type()!=QEvent.MouseButtonPress or event.button()!=Qt.LeftButton or self.host.isMaximized():return False
+        if not isinstance(obj,QWidget) or obj.window() is not self.host:return False
+        p=self.host.mapFromGlobal(event.globalPosition().toPoint());m=7;edge=Qt.Edge(0)
+        if p.x()<m:edge|=Qt.LeftEdge
+        elif p.x()>=self.host.width()-m:edge|=Qt.RightEdge
+        if p.y()<m:edge|=Qt.TopEdge
+        elif p.y()>=self.host.height()-m:edge|=Qt.BottomEdge
+        if edge and self.host.windowHandle() and self.host.windowHandle().startSystemResize(edge):
+            event.accept();return True
+        return False
+
+def account_avatar(key,name):
+    avatar=QLabel((name or '?')[:1].upper())
+    avatar.setObjectName('accountAvatar');avatar.setAlignment(Qt.AlignCenter);avatar.setFixedSize(42,42)
+    pairs={'1':('#7750e6','#382275'),'2':('#d78b51','#6e2b37'),'3':('#61a8ea','#3444a1'),'4':('#25bd8b','#14564f')}
+    a,b=pairs.get(str(key),pairs['1'])
+    avatar.setStyleSheet('QLabel {color:white;font-size:19px;font-weight:700;border-radius:13px;border:1px solid rgba(255,255,255,70);background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 '+a+',stop:1 '+b+');}')
+    return avatar
