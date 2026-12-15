@@ -78,6 +78,11 @@ jobs:
           & "$deps/node_modules/.bin/esbuild.cmd" "$deps/compose.js" --bundle --minify --outfile=assets/composition.bundle.js
           if ($LASTEXITCODE -ne 0) { throw 'Three.js bundle failed' }
           Copy-Item "$deps/node_modules/three/LICENSE" 'assets/three-LICENSE.txt'
+      - name: Bundle verified UI typography
+        shell: pwsh
+        run: |
+          python prepare_ui_assets.py
+          if ($LASTEXITCODE -ne 0) { throw 'UI font download or integrity check failed' }
       - name: Run unit tests and validate source
         shell: pwsh
         run: |
@@ -87,7 +92,7 @@ jobs:
           $errors = $null; $tokens = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'assets/capcut_visual_export.ps1'),[ref]$tokens,[ref]$errors) | Out-Null
           if ($errors) { throw ($errors | Out-String) }
-          python -m py_compile native_export.py app.py manual_lyrics.py studio_media.py studio_pipeline.py studio_ui.py studio_profiles.py desktop_ui.py composition_preview.py builder.py
+          python -m py_compile prepare_ui_assets.py glass_ui.py native_export.py app.py manual_lyrics.py studio_media.py studio_pipeline.py studio_ui.py studio_profiles.py desktop_ui.py composition_preview.py builder.py
           if ($LASTEXITCODE -ne 0) { throw 'Python compilation failed' }
           python -m unittest test_v73 test_semantic test_regression test_editor test_song_library test_project_reuse test_manual_lyrics test_studio test_telegram_delivery test_native_export test_export_names -v
           if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed' }
@@ -104,6 +109,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           STUDIO_VISUAL_DIR: visual-results
         run: |
+          $env:QT_QPA_FONTDIR = (Resolve-Path 'assets/fonts').Path
           python test_visual.py
           if ($LASTEXITCODE -ne 0) { throw 'Visual regression failed' }
           $env:QT_SCALE_FACTOR = '1.5'

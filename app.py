@@ -32,7 +32,7 @@ from studio_pipeline import render_batch
 from studio_ui import MediaDialog, ProjectsDialog, ProfilesDialog, theme_style
 from desktop_ui import MediaPage, SongsPage, Ring, ProjectCount, icon, apply_appearance, panel
 from composition_preview import CompositionPreview
-from glass_ui import GlassBackdrop, AnimatedButton, AudioWave, Cover, SpacePlayback, GlassSwitch, fade_page
+from glass_ui import GlassBackdrop, AnimatedButton, AudioWave, Cover, SpacePlayback, GlassSwitch, fade_page, GlassSurface
 from account_names import account_name,validate_account_name
 from native_export import export_batch,receipt as export_receipt,verify_mp4,file_digest,export_root,activate_capcut_from_studio
 from export_names import manual_metadata
@@ -203,10 +203,10 @@ class TitleBar(QFrame):
         super().mouseDoubleClickEvent(event)
 
 
-class DropZone(QFrame):
+class DropZone(GlassSurface):
     chosen=Signal(str)
     def __init__(self,library=None):
-        super().__init__();self.setObjectName('songStrip');self.setAcceptDrops(True);self.setMinimumHeight(88)
+        super().__init__();self.setObjectName('songStrip');self.setAcceptDrops(True);self.setMinimumHeight(102)
         self.player=QMediaPlayer(self) if QMediaPlayer else None;self.audio_path=''
         if self.player:
             self.output=QAudioOutput(self);self.output.setVolume(.6);self.player.setAudioOutput(self.output)
@@ -1021,7 +1021,7 @@ class MainWindow(QMainWindow):
         self.profiles_page=None;self.projects_page=None
         outer=GlassBackdrop();outer.setObjectName('desktop');self.setCentralWidget(outer)
         layout=horizontal(outer,0)
-        self.sidebar=QFrame();self.sidebar.setObjectName('sidebar');self.sidebar.setFixedWidth(218);layout.addWidget(self.sidebar)
+        self.sidebar=QFrame();self.sidebar.setObjectName('sidebar');self.sidebar.setFixedWidth(240);layout.addWidget(self.sidebar)
         main=QWidget();main.setObjectName('page');layout.addWidget(main,1);mainlayout=vertical(main,0)
         self.header=QFrame();self.header.setObjectName('topbar');self.header.setFixedHeight(48)
         top=horizontal(self.header,12,(24,10,24,10))
@@ -1063,7 +1063,7 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         if not hasattr(self,'nav'):return
         compact=self.width()<1050
-        self.sidebar.setFixedWidth(72 if compact else 218)
+        self.sidebar.setFixedWidth(72 if compact else 240)
         self.brand.setVisible(not compact);self.version_label.setVisible(not compact)
         self.theme_toggle.setText('' if compact else 'Сменить тему')
         for i,b in self.nav.items():b.setText('' if compact else self.nav_data[i][0])
@@ -1080,9 +1080,9 @@ class MainWindow(QMainWindow):
         self.pages.addWidget(page);return content
 
     def _make_main_page(self):
-        content=self.scroll_page();l=vertical(content,20,(32,24,32,28))
+        content=self.scroll_page();l=vertical(content,24,(38,32,38,32))
         greeting=horizontal(space=14);intro=vertical(space=4)
-        intro.addWidget(label('Привет, Данил 👋','muted'))
+        intro.addWidget(label('Привет, Данил!','muted'))
         intro.addWidget(label('Что сегодня монтируем?','hero',True))
         intro.addWidget(label('Выбери песню и аккаунты — остальное сделает Завод.','muted',True))
         greeting.addLayout(intro,1)
@@ -1101,7 +1101,7 @@ class MainWindow(QMainWindow):
         self.hidden_accounts={a for a in SETTINGS.get('montage_hidden_accounts',[]) if a in ('1','2')}
         saved_counts=SETTINGS.get('montage_counts',{})
         for a in ('1','2'):
-            c=QFrame(accounts);c.setObjectName('accountTile');cl=horizontal(c,10,(12,12,12,12))
+            c=GlassSurface(accounts);c.setObjectName('accountTile');cl=horizontal(c,10,(12,12,12,12))
             title=label(account_name(SETTINGS,a),'cardHeading',True);self.account_titles[a]=title
             st=label('Проверка эталона…','muted',True);self.profile_status[a]=st
             avatar=label(account_name(SETTINGS,a)[:1].upper(),'accountAvatar');avatar.setAlignment(Qt.AlignCenter);avatar.setFixedSize(38,38);cl.addWidget(avatar)
@@ -1110,12 +1110,12 @@ class MainWindow(QMainWindow):
             n=ProjectCount(raw if type(raw) is int else 0);self.counts[a]=n;cl.addWidget(n);self.account_cards[a]=c
         self.hidden_note=label('','muted',True);al.addWidget(self.hidden_note)
         l.addWidget(accounts);self.layout_accounts()
-        controls=QFrame();controls.setObjectName('actionStrip');h=horizontal(controls,12,(14,10,14,10))
+        controls=GlassSurface();controls.setObjectName('actionStrip');h=horizontal(controls,12,(14,10,14,10))
         self.auto_export=GlassSwitch('Автоэкспорт');self.auto_export.setToolTip('1080×1920 / 30 FPS. Для проверенных песен. Отправка в Telegram — только после подтверждения.')
         self.auto_export.setChecked(SETTINGS.get('auto_export',False));self.auto_export.toggled.connect(self.save_export_mode);h.addWidget(self.auto_export)
         h.addStretch();self.project_btn=btn('Последний проект','secondary',self.open_project_folder);self.project_btn.setEnabled(False);h.addWidget(self.project_btn)
-        self.build_btn=btn('Создать проекты','primary',self.start);self.build_btn.setMinimumHeight(50);h.addWidget(self.build_btn,1);l.addWidget(controls)
-        self.activity=QFrame();self.activity.setObjectName('glassPanel');activity=vertical(self.activity,7,(14,11,14,11))
+        self.build_btn=btn('Создать проекты','primary',self.start);self.build_btn.setMinimumHeight(52);self.build_btn.setMinimumWidth(210);self.build_btn.setMaximumWidth(360);h.addWidget(self.build_btn);l.addWidget(controls)
+        self.activity=GlassSurface();self.activity.setObjectName('glassPanel');activity=vertical(self.activity,7,(14,11,14,11))
         self.stage=label('Ожидает запуска','cardHeading');activity.addWidget(self.stage)
         self.status=label('Выбери песню и количество проектов.','muted',True);activity.addWidget(self.status)
         self.progress=QProgressBar();self.progress.setRange(0,100);self.progress.setValue(0);self.progress.setTextVisible(False);activity.addWidget(self.progress)
@@ -1161,13 +1161,13 @@ class MainWindow(QMainWindow):
             if item.widget():item.widget().deleteLater()
         import json
         byid={r['id']:r for r in clips}
-        rows=[r for r in projects if Path(r['path']).is_dir()][:3]
+        rows=[r for r in projects if Path(r['path']).is_dir()][:4]
         if not rows:
             self.recent_layout.addWidget(label('Здесь появятся твои первые проекты.','muted',True),1);return
         for row in rows:
             try:seq=json.loads(row.get('sequence') or '[]');preview=byid.get(seq[0],{}).get('preview','') if seq else ''
             except (ValueError,TypeError,IndexError):preview=''
-            c=QFrame();c.setObjectName('recentCard');cl=vertical(c,6,(9,9,9,10));cl.addWidget(Cover(preview))
+            c=GlassSurface();c.setObjectName('recentCard');cl=vertical(c,6,(9,9,9,10));cl.addWidget(Cover(preview))
             path=Path(row['path']);title=btn(path.name,'quiet',lambda _=False,p=path:QDesktopServices.openUrl(QUrl.fromLocalFile(str(p))))
             title.setToolTip(str(path));title.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);cl.addWidget(title)
             created=QDateTime.fromSecsSinceEpoch(int(row.get('created') or 0)).toString('dd.MM · HH:mm')
@@ -1874,7 +1874,6 @@ def main():
     if icon_path.is_file():
         app.setWindowIcon(QIcon(str(icon_path)))
     app.setStyle('Fusion')
-    app.setFont(QFont('Inter Tight',10))
     apply_appearance(SETTINGS.get('theme')=='dark')
     window=MainWindow()
     app.setWindowIcon(icon('logo','#b78ae5',32))

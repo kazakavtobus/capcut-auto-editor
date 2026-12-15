@@ -1,24 +1,77 @@
 """Glass-inspired native Qt surfaces, subtle motion and safe playback shortcuts."""
-from PySide6.QtCore import Qt, QObject, QEvent, Property, QPropertyAnimation, QEasingCurve, QRectF, QProcess, Signal, QSize
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QRadialGradient, QLinearGradient, QPen, QPixmap
+from PySide6.QtCore import Qt, QObject, QEvent, Property, QPropertyAnimation, QEasingCurve, QRectF, QProcess, Signal, QSize, QPointF
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QRadialGradient, QLinearGradient, QPen, QPixmap, QFont, QFontDatabase, QRawFont
 from PySide6.QtWidgets import (QApplication,QWidget,QPushButton,QLineEdit,QTextEdit,QPlainTextEdit,
-    QAbstractSpinBox,QAbstractItemView,QComboBox,QSizePolicy,QCheckBox,QGraphicsOpacityEffect)
-import array, math
+    QAbstractSpinBox,QAbstractItemView,QComboBox,QSizePolicy,QCheckBox,QGraphicsOpacityEffect,QFrame)
+import array, math, sys
+from pathlib import Path
 
 def dark():
     return bool(QApplication.instance().property('studioDark'))
 
+def load_ui_font():
+    """Load the licensed bundled font without requiring system installation."""
+    app=QApplication.instance()
+    family=app.property('studioFont')
+    if family:return str(family)
+    for p in (Path(__file__).resolve().parent/'assets'/'fonts').glob('*.ttf'):
+        QFontDatabase.addApplicationFont(str(p))
+    installed=QFontDatabase.families()
+    # Verify actual glyphs, not just a reported family name.
+    for family in ('Inter Tight','Segoe UI','Arial','DejaVu Sans','Noto Sans',*installed):
+        if family not in installed:continue
+        font=QFont(family,11);raw=QRawFont.fromFont(font)
+        if raw.isValid() and all(raw.glyphIndexesForString('Что сегодня монтируем? 0123456789')):
+            app.setFont(font);app.setProperty('studioFont',family)
+            return family
+    # In a stripped-down environment use the platform font, not a missing family.
+    family=app.font().family()
+    app.setProperty('studioFont',family)
+    return family
+
 class GlassBackdrop(QWidget):
+    """Cache the ambient image at display DPI; no frame-by-frame blur of the window."""
+    def __init__(self,parent=None):
+        super().__init__(parent);self._cache=None;self._key=None
     def paintEvent(self,event):
         p=QPainter(self)
-        w,h=max(1,self.width()),max(1,self.height())
-        if not dark():p.fillRect(self.rect(),QColor('#f5f6f8'));return
-        g=QLinearGradient(0,0,w,h)
-        g.setColorAt(0,QColor('#191520'));g.setColorAt(.55,QColor('#111019'));g.setColorAt(1,QColor('#191121'))
-        p.fillRect(self.rect(),g)
-        for x,y,r,color in ((.96,.89,.52,QColor(131,48,167,90)),(.53,.10,.55,QColor(90,64,139,62)),(.04,1.05,.40,QColor(100,48,142,72))):
-            g=QRadialGradient(w*x,h*y,max(w,h)*r)
-            g.setColorAt(0,color);g.setColorAt(1,QColor(0,0,0,0));p.fillRect(self.rect(),g)
+        w,h=max(1,self.width()),max(1,self.height());dpr=self.devicePixelRatioF()
+        key=(w,h,dpr,dark())
+        if key!=self._key:
+            pix=QPixmap(round(w*dpr),round(h*dpr));pix.setDevicePixelRatio(dpr);pix.fill(QColor('#111017'))
+            q=QPainter(pix);q.setRenderHint(QPainter.Antialiasing)
+            if not dark():q.fillRect(0,0,w,h,QColor('#f5f6f8'))
+            else:
+                base=QLinearGradient(0,0,w,h);base.setColorAt(0,QColor('#18161e'));base.setColorAt(.55,QColor('#101015'));base.setColorAt(1,QColor('#181320'));q.fillRect(0,0,w,h,base)
+                for x,y,r,color in ((.93,.74,.50,QColor(100,50,140,80)),(.59,.02,.57,QColor(100,79,148,65)),(.12,1.10,.40,QColor(96,44,138,55))):
+                    halo=QRadialGradient(w*x,h*y,max(w,h)*r);halo.setColorAt(0,color);halo.setColorAt(1,QColor(0,0,0,0));q.fillRect(0,0,w,h,halo)
+                # A distant, softly glowing optical ribbon along the far-right edge.
+                q.setPen(Qt.NoPen)
+                ribbon=QPainterPath(QPointF(w*.61,h*1.04));ribbon.cubicTo(w*.82,h*.93,w*.98,h*.80,w*1.015,h*.28);ribbon.lineTo(w*1.03,h*1.03);ribbon.closeSubpath()
+                fill=QLinearGradient(w*.65,h,w,h*.46);fill.setColorAt(0,QColor(57,27,83,0));fill.setColorAt(.60,QColor(103,46,149,28));fill.setColorAt(1,QColor(185,100,235,62));q.fillPath(ribbon,fill)
+                edge=QPainterPath(QPointF(w*.61,h*1.04));edge.cubicTo(w*.82,h*.93,w*.98,h*.80,w*1.015,h*.28)
+                for width,alpha in ((46,5),(26,8),(12,13),(4,30),(1,94)):
+                    pen=QPen(QColor(193,117,239,alpha),width);pen.setCapStyle(Qt.RoundCap);q.setPen(pen);q.drawPath(edge)
+            q.end();self._cache=pix;self._key=key
+        p.drawPixmap(0,0,self._cache)
+
+class GlassSurface(QFrame):
+    """A translucent surface with a real, antialiased specular edge inside the UI."""
+    def paintEvent(self,event):
+        super().paintEvent(event)
+        if not dark():return
+        p=QPainter(self);p.setRenderHint(QPainter.Antialiasing)
+        r=QRectF(self.rect()).adjusted(.7,.7,-.7,-.7)
+        if r.width()<4 or r.height()<4:return
+        radius=13 if self.objectName()=='accountTile' else 17
+        path=QPainterPath();path.addRoundedRect(r,radius,radius)
+        p.setClipPath(path)
+        light=QLinearGradient(0,0,r.width(),r.height())
+        light.setColorAt(0,QColor(223,211,255,16));light.setColorAt(.35,QColor(255,255,255,3));light.setColorAt(.72,QColor(255,255,255,0));light.setColorAt(1,QColor(187,103,236,10))
+        p.fillPath(path,light);p.setClipping(False)
+        outline=QLinearGradient(0,0,r.width()*.4,r.height())
+        outline.setColorAt(0,QColor(222,212,247,78));outline.setColorAt(.43,QColor(255,255,255,13));outline.setColorAt(1,QColor(180,116,221,28))
+        p.setBrush(Qt.NoBrush);p.setPen(QPen(outline,1));p.drawPath(path)
 
 class AnimatedButton(QPushButton):
     def __init__(self,text='',parent=None):
@@ -132,7 +185,7 @@ class GlassSwitch(QCheckBox):
         p.setBrush(QColor(round(a.red()+(b.red()-a.red())*t),round(a.green()+(b.green()-a.green())*t),round(a.blue()+(b.blue()-a.blue())*t)))
         p.drawRoundedRect(QRectF(2,y,44,24),12,12)
         p.setBrush(QColor('#faf6ff'));p.drawEllipse(QRectF(5+20*t,y+3,18,18))
-        p.setPen(self.palette().color(self.foregroundRole()));p.drawText(QRectF(55,0,max(0,self.width()-55),self.height()),Qt.AlignVCenter,self.text())
+        p.setPen(QColor('#f2edf7' if dark() else '#24212a'));p.drawText(QRectF(55,0,max(0,self.width()-55),self.height()),Qt.AlignVCenter,self.text())
         if self.hasFocus():
             p.setBrush(Qt.NoBrush);p.setPen(QPen(QColor('#aa78c8'),1));p.drawRoundedRect(QRectF(self.rect()).adjusted(0,0,-1,-1),8,8)
 
