@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseDate,localDate,shift,trackName,releaseKey,sourceDate,albumDates} from "./worker.mjs";
+import {parseDate,localDate,shift,trackName,releaseKey,sourceDate,albumDates,displayTrack,renderReleaseList} from "./worker.mjs";
 test("release dates from chat and New Year",()=>{
  assert.equal(parseDate("23.12","2026-12-15"),"2026-12-23");
  assert.equal(parseDate("06.01","2026-12-15"),"2027-01-06");
@@ -36,4 +36,15 @@ test("album caption applies to all attachments in either order",()=>{
  assert.deepEqual(albumDates([b,a,c]).map(x=>x.release_date),Array(3).fill("2026-12-28"));
  assert.equal(albumDates([a,c])[0].release_date,null);
  assert.equal(albumDates([a,b,{explicit_date:"2026-12-29"}])[0].release_date,null);
+});
+
+test("release list presentation, escaping and version labels",()=>{
+ assert.deepEqual(displayTrack("Арчик_Твоя_красота_твоё_оружие_TT4"),{name:"Арчик Твоя красота твоё оружие",version:"TT4"});
+ assert.deepEqual(displayTrack("Арчик - Ты моя (ТТ2)"),{name:"Арчик — Ты моя",version:"TT2"});
+ const html=renderReleaseList({cmd:"releases",today:"2026-12-15",page:0,pages:1,counts:{total:2,done:1,pending:1},rows:[{title:"A & B <demo>",release_date:"2026-12-16",status:"pending"},{title:"Another (TT1)",release_date:"2026-12-16",status:"done"}]});
+ assert.ok(html.includes("A &amp; B &lt;demo&gt;"));
+ assert.ok(html.includes("ЗАВТРА"));
+ assert.equal((html.match(/📅/g)||[]).length,1);
+ assert.ok(html.includes("50%"));
+ assert.ok(html.includes("<code>TT1</code>"));
 });

@@ -102,21 +102,64 @@ async function registerAlbum(env,msg,name,date,updateId) {
     await register(env,source,item.release_date,item.title,revision);
   }
 }
-async function list(env,msg,cmd) {
-  const today=localDate(), tomorrow=shift(today,1);
-  const clauses={releases:["release_date>=? AND status NOT IN ('done','cancelled')",today],tomorrow:["release_date=? AND status<>'cancelled'",tomorrow],week:["release_date BETWEEN ? AND ? AND status<>'cancelled'",today,shift(today,6)],overdue:["release_date<? AND status NOT IN ('done','cancelled')",today],done:["status='done'"]};
-  const [condition,...params]=clauses[cmd];
-  const {results}=await query(env,"SELECT * FROM releases WHERE "+condition+" ORDER BY release_date,message_id LIMIT 41",...params).all();
-  if(!results.length)return send(env,"🏭 ТИКТОК ЗАВОД\nНет релизов в этом списке.",thread(msg));
-  // Send in manageable chunks; no HTML escaping needed.
-  let text="🏭 ТИКТОК ЗАВОД · Релизы\n";
-  for(const row of results.slice(0,40)){
-    const line="\n"+fmt(row.release_date)+" · "+row.title+" · "+labels[row.status];
-    if(text.length+line.length>3500){await send(env,text,thread(msg));text="";}
-    text+=line;
+const LIST_PAGE=8;
+const views={releases:"Предстоящие релизы",tomorrow:"Релизы на завтра",week:"Ближайшие 7 дней",overdue:"Просроченные релизы",done:"Готовые видео"};
+const escapeHTML=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const stateIcons={pending:"⚪",working:"🟡",done:"🟢",cancelled:"⚫"};
+const stateNames={pending:"Ожидает монтажа",working:"В работе",done:"Готово",cancelled:"Отменено"};
+export function displayTrack(title){
+  const cleaned=title.replace(/_/g," ").replace(/\s+/g," ").trim();
+  const version=cleaned.match(/(?:\s*\((?:TT|ТТ)\s*(\d+)\)|\s+(?:TT|ТТ)\s*(\d+))$/iu);
+  const name=(version?cleaned.slice(0,version.index):cleaned).trim().replace(/\s+[-–—]\s+/u," — ");
+  return {name,version:version?"TT"+(version[1]||version[2]):null};
+}
+function dateHeading(date,today){
+  const d=new Date(date+"T12:00:00Z");
+  const label=new Intl.DateTimeFormat("ru-RU",{timeZone:"UTC",day:"numeric",month:"long",weekday:"long"}).format(d);
+  const days=Math.round((Date.parse(date+"T00:00:00Z")-Date.parse(today+"T00:00:00Z"))/DAY);
+  const tag=days===0?"СЕГОДНЯ":days===1?"ЗАВТРА":days<0?"ПРОСРОЧЕНО":"Через "+days+" дн.";
+  const year=date.slice(0,4)!==today.slice(0,4)?" "+date.slice(0,4):"";
+  return "<b>📅 "+escapeHTML(label+year)+"</b>\n<i>"+tag+"</i>";
+}
+export function renderReleaseList({cmd,rows,counts,page,pages,today}){
+  const total=counts.total||0,done=counts.done||0,working=counts.working||0,pending=counts.pending||0;
+  const filled=total?Math.round(done/total*10):0;
+  const progress="▰".repeat(filled)+"▱".repeat(10-filled);
+  let text="<b>🏭 ТИКТОК ЗАВОД</b>\n<i>"+views[cmd]+"</i>\n\n";
+  text+="<b>"+total+"</b> задач · <b>"+done+"/"+total+"</b> готово\n"+progress+" "+(total?Math.round(done/total*100):0)+"%\n";
+  text+="⚪ "+pending+" ожидает  ·  🟡 "+working+" в работе  ·  🟢 "+done+" готово\n";
+  let date=null;
+  for(const row of rows){
+    if(row.release_date!==date){date=row.release_date;text+="\n━━━━━━━━━━━━━━\n"+dateHeading(date,today)+"\n";}
+    const track=displayTrack(row.title);
+    text+="\n"+stateIcons[row.status]+" <b>"+escapeHTML(track.name)+"</b>"+(track.version?" · <code>"+track.version+"</code>":"")+"\n    <i>"+stateNames[row.status]+"</i>\n";
   }
-  if(results.length>40)text+="\n\nПоказаны первые 40 записей.";
-  if(text)await send(env,text,thread(msg));
+  if(!rows.length)text+="\n<i>Здесь пока нет релизов.</i>\n";
+  text+="\n━━━━━━━━━━━━━━\n<i>Страница "+(page+1)+" из "+pages+" · Москва</i>";
+  return text;
+}
+function listKeyboard(cmd,page,pages){
+  const btn=(key,label)=>({text:(key===cmd?"• ":"")+label,callback_data:"list:"+key+":0"});
+  const nav=[];
+  if(page>0)nav.push({text:"‹ Назад",callback_data:"list:"+cmd+":"+(page-1)});
+  nav.push({text:"↻ Обновить",callback_data:"list:"+cmd+":"+page});
+  if(page+1<pages)nav.push({text:"Далее ›",callback_data:"list:"+cmd+":"+(page+1)});
+  return {inline_keyboard:[[btn("releases","Все"),btn("tomorrow","Завтра"),btn("week","7 дней")],[btn("overdue","Просрочено"),btn("done","Готово")],nav]};
+}
+async function list(env,msg,cmd,page=0,edit=false) {
+  const today=localDate(), tomorrow=shift(today,1);
+  const clauses={releases:["release_date>=? AND status<>'cancelled'",today],tomorrow:["release_date=? AND status<>'cancelled'",tomorrow],week:["release_date BETWEEN ? AND ? AND status<>'cancelled'",today,shift(today,6)],overdue:["release_date<? AND status NOT IN ('done','cancelled')",today],done:["status='done'"]};
+  const [condition,...params]=clauses[cmd];
+  const counts=await query(env,"SELECT COUNT(*) AS total, SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END) AS pending, SUM(CASE WHEN status='working' THEN 1 ELSE 0 END) AS working, SUM(CASE WHEN status='done' THEN 1 ELSE 0 END) AS done FROM releases WHERE "+condition,...params).first();
+  const pages=Math.max(1,Math.ceil(counts.total/LIST_PAGE));
+  page=Math.min(Math.max(0,page),pages-1);
+  const {results}=await query(env,"SELECT * FROM releases WHERE "+condition+" ORDER BY release_date,title,message_id LIMIT ? OFFSET ?",...params,LIST_PAGE,page*LIST_PAGE).all();
+  const text=renderReleaseList({cmd,rows:results,counts,page,pages,today});
+  const extra={parse_mode:"HTML",reply_markup:listKeyboard(cmd,page,pages)};
+  if(edit){
+    try{await tg(env,"editMessageText",{chat_id:env.CHAT_ID,message_id:msg.message_id,text,...extra});}
+    catch(e){if(e.code!==400)throw e; /* Telegram returns 400 for unchanged text. */}
+  }else await send(env,text,{...thread(msg),...extra});
 }
 async function message(env,msg,updateId,edited) {
   if(!allowedChat(env,msg.chat?.id)||msg.from?.is_bot||!msg.from)return;
@@ -161,6 +204,12 @@ async function message(env,msg,updateId,edited) {
   if(saved==="conflict")await send(env,"Такой релиз уже существует. Дата не изменена, чтобы сохранить обе задачи.",{...thread(msg),reply_parameters:{message_id:msg.message_id,allow_sending_without_reply:true}});
 }
 async function callback(env,c) {
+  const nav=(c.data||"").match(/^list:(releases|tomorrow|week|overdue|done):(\d{1,7})$/);
+  if(nav){
+    if(!allowedChat(env,c.message?.chat?.id)||(!owner(env,c.from?.id)&&!brother(env,c.from?.id)))return tg(env,"answerCallbackQuery",{callback_query_id:c.id,text:"Только участники проекта могут открыть список."});
+    await tg(env,"answerCallbackQuery",{callback_query_id:c.id});
+    return list(env,c.message,nav[1],Number(nav[2]),true);
+  }
   if(!allowedChat(env,c.message?.chat?.id)||!owner(env,c.from?.id))return tg(env,"answerCallbackQuery",{callback_query_id:c.id,text:"Только владелец может менять статус."});
   const m=(c.data||"").match(/^rel:(pending|working|done|cancelled):(\d+)$/);
   if(!m)return tg(env,"answerCallbackQuery",{callback_query_id:c.id});
@@ -191,7 +240,7 @@ export default {
   async fetch(req,env){
     const path=new URL(req.url).pathname;
     if(path==="/health"&&req.method==="GET")return new Response("OK");
-    if(path==="/version"&&req.method==="GET")return new Response("release-worker-albums-v1");
+    if(path==="/version"&&req.method==="GET")return new Response("release-worker-list-v2");
     if(path!=="/telegram"||req.method!=="POST")return new Response("Not found",{status:404});
     if(!env.WEBHOOK_SECRET||req.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.WEBHOOK_SECRET)return new Response("Forbidden",{status:403});
     try{
