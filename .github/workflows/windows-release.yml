@@ -155,6 +155,14 @@ jobs:
           }
           Copy-Item (Get-Command ffprobe.exe).Source "$destination/ffprobe.exe"
           if (!(Test-Path "$destination/CapCutAutoEditor.exe")) { throw 'App EXE missing' }
+      - name: Verify packaged UI font
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $env:QT_QPA_FONTDIR = (Resolve-Path 'dist/CapCutAutoEditor/_internal/assets/fonts').Path
+          & '.\\dist\\CapCutAutoEditor\\CapCutAutoEditor.exe' --self-test-ui
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged UI typography failed' }
       - name: Smoke test audio metadata INSIDE packaged EXE
         shell: pwsh
         run: |

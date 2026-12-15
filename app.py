@@ -32,7 +32,7 @@ from studio_pipeline import render_batch
 from studio_ui import MediaDialog, ProjectsDialog, ProfilesDialog, theme_style
 from desktop_ui import MediaPage, SongsPage, Ring, ProjectCount, icon, apply_appearance, panel
 from composition_preview import CompositionPreview
-from glass_ui import GlassBackdrop, AnimatedButton, AudioWave, Cover, SpacePlayback, GlassSwitch, fade_page, GlassSurface
+from glass_ui import GlassBackdrop, AnimatedButton, AudioWave, Cover, SpacePlayback, GlassSwitch, fade_page, GlassSurface, load_ui_font
 from account_names import account_name,validate_account_name
 from native_export import export_batch,receipt as export_receipt,verify_mp4,file_digest,export_root,activate_capcut_from_studio
 from export_names import manual_metadata
@@ -1875,6 +1875,15 @@ def main():
         app.setWindowIcon(QIcon(str(icon_path)))
     app.setStyle('Fusion')
     apply_appearance(SETTINGS.get('theme')=='dark')
+    if len(sys.argv)==2 and sys.argv[1]=='--self-test-ui':
+        try:
+            from PySide6.QtGui import QRawFont
+            family=load_ui_font();raw=QRawFont.fromFont(QFont(family,14))
+            if family!='Inter Tight' or not raw.isValid() or not all(raw.glyphIndexesForString('Что сегодня монтируем? 0123456789')):
+                raise RuntimeError('Packaged Cyrillic UI font did not load correctly: '+family)
+            return 0
+        except Exception as exc:
+            report_exception(exc,'Packaged UI font smoke test');return 72
     window=MainWindow()
     app.setWindowIcon(icon('logo','#b78ae5',32))
     window.setWindowIcon(icon('logo','#b78ae5',32))

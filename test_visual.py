@@ -11,9 +11,10 @@ os.environ['LOCALAPPDATA']=ROOT.name
 from PySide6.QtWidgets import QApplication,QComboBox,QAbstractSpinBox,QAbstractItemView,QStyleOptionViewItem,QStyle
 from PySide6.QtCore import Qt,QRect
 from PySide6.QtTest import QTest
-from PySide6.QtGui import QColor,QImage,QPalette,QPainter
+from PySide6.QtGui import QColor,QImage,QPalette,QPainter,QRawFont,QFont,QFontInfo,QLinearGradient,QPen
 from app import MainWindow,SETTINGS
 from desktop_ui import apply_appearance,asset_colors
+from glass_ui import load_ui_font
 from studio_media import MediaLibrary
 
 def rgb(pixel):
@@ -32,6 +33,11 @@ class VisualTests(unittest.TestCase):
     def setUpClass(cls):
         cls.q=QApplication.instance() or QApplication([])
         cls.q.setStyle('Fusion')
+        family=load_ui_font()
+        if (Path(__file__).parent/'assets'/'fonts'/'InterTight.ttf').exists():
+            assert family=='Inter Tight',f'Bundled typeface was not selected: {family}'
+        raw=QRawFont.fromFont(QFont(family,14))
+        assert raw.isValid() and all(raw.glyphIndexesForString('Что сегодня монтируем? 0123456789')), 'Missing Cyrillic / digits in actual font'
         SETTINGS['media_root']=str(Path(ROOT.name)/'media')
         SETTINGS['projects_folder']=ROOT.name
         cls.library=MediaLibrary(SETTINGS['media_root'])
@@ -81,7 +87,8 @@ class VisualTests(unittest.TestCase):
             for width,height in ((820,620),(1150,760),(1536,900)):
                 w.resize(width,height);self.settle()
                 self.assertEqual(w.width(),width)
-                w.change_page(0);self.settle()
+                w.change_page(0);QTest.qWait(170);self.settle()
+                self.assertTrue(all(QRawFont.fromFont(w.account_titles['1'].font()).glyphIndexesForString('Ночной Хулиган 0123')))
                 # Read and inspect real drawn digits, not just the backing number.
                 for account in ('1','2'):
                     control=w.counts[account]
@@ -113,7 +120,7 @@ class VisualTests(unittest.TestCase):
                         # sampling only coordinates that are inside the viewport.
                         im=grid.viewport().grab().toImage();dpr=im.devicePixelRatio()
                         for x in (rect.left()+22,rect.right()-22):
-                            px,py=round(x*dpr),round((rect.top()+55)*dpr)
+                            px,py=round(x*dpr),round((rect.top()+32)*dpr)
                             self.assertTrue(0<=px<im.width() and 0<=py<im.height(),(theme,width,rect))
                             self.assertTrue(near(rgb(im.pixelColor(px,py)),(153,153,153),25),(theme,width,rect))
                         # Also render the complete card independently of scroll clipping.
@@ -129,7 +136,7 @@ class VisualTests(unittest.TestCase):
                             try:grid.itemDelegate().paint(painter,opt,grid.indexFromItem(grid.item(0)))
                             finally:painter.end()
                             for x in (22,card.width()-22):
-                                self.assertTrue(near(rgb(card.pixelColor(x,55)),(153,153,153),25),(theme,width,selected))
+                                self.assertTrue(near(rgb(card.pixelColor(x,32)),(153,153,153),25),(theme,width,selected))
                             footer=rgb(card.pixelColor(10,card.height()-19))
                             self.assertTrue(near(footer,rgb(QColor(asset_colors(dark,selected)['surface'])),25),(theme,width,selected,footer))
                             self.assertTrue(card.save(str(self.out/f'{theme}-{width}-card-{selected}.png')))
@@ -158,6 +165,54 @@ class VisualTests(unittest.TestCase):
                 editor.lyrics.setFocus();self.settle();QTest.keyClick(editor.lyrics,Qt.Key_Space);self.assertEqual(hits,[1]);self.assertIn(' ',editor.lyrics.toPlainText())
                 w.grab().save(str(self.out/f'{theme}-{width}-manual.png'))
                 w.manual_page.reject();self.settle()
+        w.close();self.settle()
+
+
+    def test_showcase_populated_dashboard(self):
+        import math, random, struct, wave, time
+        from PySide6.QtCore import QRectF
+        # The regression check above uses gray fixtures for pixel assertions.
+        # This second capture shows the actual widgets with deterministic sample data.
+        for i in range(6):
+            rng=random.Random(i+10)
+            preview=self.library.root/'previews'/f'sample{i}.jpg'
+            image=QImage(320,560,QImage.Format_RGB32)
+            painter=QPainter(image);painter.setRenderHint(QPainter.Antialiasing)
+            gradient=QLinearGradient(0,0,320,560);gradient.setColorAt(0,QColor('#191b26'));gradient.setColorAt(.62,QColor('#4c4a51'));gradient.setColorAt(1,QColor('#14151b'));painter.fillRect(image.rect(),gradient)
+            # Original abstract city illustration, generated only for test screenshots.
+            for j in range(10):
+                x=j*34-10;height=rng.randint(80,240);top=360-height
+                painter.fillRect(x,top,29,height,QColor(rng.randint(20,40),rng.randint(21,40),rng.randint(28,48)))
+                for wy in range(top+12,345,17):
+                    for wx in range(x+4,x+24,8):
+                        if rng.random()<.30:painter.fillRect(wx,wy,4,6,QColor('#a39b85'))
+            painter.fillRect(0,360,320,200,QColor('#25262a'))
+            painter.setPen(QPen(QColor('#b2a8b7'),2));painter.drawLine(150,365,45,559);painter.drawLine(170,365,275,559)
+            painter.setPen(QPen(QColor('#dedbe0'),2))
+            for j in range(170):painter.drawPoint(rng.randrange(320),rng.randrange(560))
+            painter.end();image.save(str(preview))
+        with self.library.connect() as c:
+            for i in range(4):
+                path=Path(ROOT.name)/f'Ночной город — тест TT{i+1}';path.mkdir(exist_ok=True)
+                c.execute('INSERT OR IGNORE INTO renders(account,path,created,sequence,song) VALUES(?,?,?,?,?)',('1',str(path),time.time()-i*600,json.dumps([f'sample{i}']),'a'*64))
+        track=Path(ROOT.name)/'Тестовая песня.wav'
+        with wave.open(str(track),'wb') as audio:
+            audio.setnchannels(1);audio.setsampwidth(2);audio.setframerate(8000)
+            audio.writeframes(b''.join(struct.pack('<h',int(12000*(.15+.85*abs(math.sin(i/1100)))*math.sin(i*2*math.pi*220/8000))) for i in range(8000*12)))
+        SETTINGS['theme']='dark';SETTINGS['montage_hidden_accounts']=[];SETTINGS['montage_counts']={'1':3,'2':2}
+        apply_appearance(True)
+        with patch.object(MainWindow,'initial_check',lambda self:None):
+            w=MainWindow()
+        w.resize(1440,940);w.show();w.activateWindow()
+        w.set_audio(str(track));w.refresh_dashboard()
+        # Real decoder runs asynchronously; capture only after it has a chance to finish.
+        for _ in range(30):
+            QTest.qWait(100)
+            if w.drop.wave.peaks:break
+        self.assertTrue(w.drop.wave.peaks,'Real sample waveform was not decoded')
+        w.grab().save(str(self.out/'showcase-montage.png'))
+        w.change_page(3);QTest.qWait(250);self.settle()
+        w.grab().save(str(self.out/'showcase-media.png'))
         w.close();self.settle()
 
 if __name__=='__main__':
