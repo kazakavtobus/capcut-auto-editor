@@ -282,19 +282,19 @@ class LoginWorker(QThread):
 
 
 class UpdateWorker(QThread):
-    ready=Signal(object)
-    failed=Signal(str)
+    progress=Signal(int,int)
     def __init__(self,mode='check',release=None):
         super().__init__()
         self.mode=mode
         self.release=release
+        self.result=None;self.error=None
     def run(self):
         try:
-            if self.mode=='check':self.ready.emit(check_release())
-            else:self.ready.emit(str(download_installer(self.release)))
+            if self.mode=='check':self.result=check_release()
+            else:self.result=str(download_installer(self.release,self.progress.emit))
         except Exception as exc:
             report_exception(exc,'Ошибка обновления')
-            self.failed.emit(str(exc))
+            self.error=str(exc)
 
 
 class ExportWorker(QThread):
@@ -1444,8 +1444,8 @@ class MainWindow(QMainWindow):
         self.task_summary.setText(msg);self.log.append('• '+msg)
 
     def busy(self):
-        workers=[self.worker,self.update_worker,self.telegram_worker,self.export_worker]
-        for p in (self.media_page,self.profiles_page,self.subtitle_page):
+        workers=[self.worker,self.update_worker,self.telegram_worker,self.export_worker,self.login_worker]
+        for p in (self.media_page,self.profiles_page,self.subtitle_page,self.manual_page):
             if p is not None:
                 workers.extend([getattr(p,'worker',None),getattr(p,'alignment_worker',None)])
         return any(w is not None and w.isRunning() for w in workers)
@@ -1549,11 +1549,29 @@ class MainWindow(QMainWindow):
         self.updates_btn.setEnabled(False)
         self.updates_btn.setText('Проверяю GitHub…')
         self.update_worker=UpdateWorker('check')
-        self.update_worker.ready.connect(self._release_checked)
-        self.update_worker.failed.connect(self._update_failed)
+        self.update_worker.finished.connect(self._update_finished)
         self.update_worker.start()
 
+    def _update_finished(self):
+        worker=self.update_worker
+        if worker is None:return
+        # The QThread has finished before any modal dialog or replacement.
+        worker.wait()
+        self.update_worker=None
+        mode,result,error=worker.mode,worker.result,worker.error
+        worker.deleteLater()
+        if error is not None:self._update_failed(error)
+        elif mode=='check':self._release_checked(result)
+        else:self._installer_ready(result)
+
+    def _update_progress(self,received,total):
+        if total>0:
+            percent=min(100,round(received*100/total))
+            self.updates_btn.setText(f'Загрузка обновления · {percent}% ({received//1048576}/{total//1048576} МБ)')
+        else:self.updates_btn.setText(f'Загрузка обновления · {received//1048576} МБ')
+
     def _update_failed(self,why):
+        self._updating=False
         self.updates_btn.setEnabled(True)
         self.updates_btn.setText('↻  Проверить обновления')
         QMessageBox.warning(self,'Проблема обновления',why)
@@ -1574,20 +1592,30 @@ class MainWindow(QMainWindow):
         self.updates_btn.setEnabled(False)
         self.updates_btn.setText('Загружаю установщик…')
         self.update_worker=UpdateWorker('download',release)
-        self.update_worker.ready.connect(self._installer_ready)
-        self.update_worker.failed.connect(self._update_failed)
+        self.update_worker.progress.connect(self._update_progress)
+        self.update_worker.finished.connect(self._update_finished)
         self.update_worker.start()
 
     def _installer_ready(self,path):
         self.updates_btn.setEnabled(True)
         self.updates_btn.setText('↻  Проверить обновления')
+        if self.busy():
+            self._updating=False
+            QMessageBox.information(self,'Обновление скачано','Заверши текущую задачу и повтори проверку обновлений. Установщик уже сохранён.')
+            return
+        if self.manual_page is not None or self.subtitle_page is not None:
+            if QMessageBox.question(self,'Установить обновление?','Сохрани изменения в редакторе перед установкой. Закрыть программу и установить обновление?')!=QMessageBox.Yes:
+                self._updating=False
+                return
         try:
+            self.updates_btn.setText('Запускаю установщик…')
+            self.updates_btn.setEnabled(False)
             launch_installer(Path(path))
         except Exception as exc:
             self._update_failed(str(exc))
             return
-        # The update worker must exit before Qt objects are torn down.
-        QTimer.singleShot(500,QApplication.instance().quit)
+        # Do not keep the app executable locked after the installer starts.
+        QApplication.instance().quit()
 
     def change_page(self,index):
         previous=self.pages.currentIndex()

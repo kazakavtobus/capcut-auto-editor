@@ -56,10 +56,10 @@ def check_release():
             raise UpdateError('Неверный адрес скачивания обновления')
     return {'tag':tag,'notes':doc.get('body','')[:2000],
             'installer':assets[INSTALLER_NAME]['browser_download_url'],
-            'checksum':assets[CHECKSUM_NAME]['browser_download_url']}
+            'checksum':assets[CHECKSUM_NAME]['browser_download_url'],'size':assets[INSTALLER_NAME].get('size',0)}
 
 
-def download_installer(release:dict)->Path:
+def download_installer(release:dict,progress=None)->Path:
     expected_text=_download(release['checksum'],2048).decode('ascii').strip()
     match=re.search(r'\b([a-fA-F0-9]{64})\b',expected_text)
     if not match:raise UpdateError('Некорректный SHA256 в файле релиза')
@@ -67,19 +67,28 @@ def download_installer(release:dict)->Path:
     target=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'CapCutAutoEditor'/'updates'
     target.mkdir(parents=True,exist_ok=True)
     path=target/(release['tag']+'-'+INSTALLER_NAME)
-    from urllib.request import urlopen
+    if path.is_file():
+        with path.open('rb') as previous:
+            cached=hashlib.file_digest(previous,'sha256').hexdigest()
+        if cached==expected:
+            if progress:progress(path.stat().st_size,path.stat().st_size)
+            return path
+        path.unlink()
     request=Request(release['installer'], headers={'User-Agent':'CapCutAutoEditor/'+VERSION})
     temp=path.with_suffix('.download')
     sha=hashlib.sha256()
     total=0
     try:
         with urlopen(request,timeout=60) as src, temp.open('wb') as dest:
+            size=int(release.get('size') or src.headers.get('Content-Length') or 0)
+            if progress:progress(0,size)
             while chunk:=src.read(1024*1024):
                 total+=len(chunk)
                 if total>1_500_000_000:
                     raise UpdateError('Установщик слишком большой')
                 dest.write(chunk)
                 sha.update(chunk)
+                if progress:progress(total,size)
         if sha.hexdigest()!=expected:
             raise UpdateError('Контрольная сумма обновления не совпала. Установка отменена.')
         temp.replace(path)
@@ -92,5 +101,6 @@ def launch_installer(path:Path):
     if os.name!='nt':raise UpdateError('Автоустановка доступна только на Windows')
     if not path.is_file():raise UpdateError('Установщик не найден')
     # Runs per-user (not administrator) and recreates the Start Menu shortcut.
-    subprocess.Popen([str(path),'/SILENT','/SUPPRESSMSGBOXES','/NORESTART',
-                      '/CLOSEAPPLICATIONS','/RESTARTAPPLICATIONS'],cwd=str(path.parent))
+    log=path.parent/'installer.log'
+    return subprocess.Popen([str(path),'/SILENT','/NORESTART','/CLOSEAPPLICATIONS',
+                      '/NORESTARTAPPLICATIONS','/STUDIOUPDATE','/LOG='+str(log)],cwd=str(path.parent))

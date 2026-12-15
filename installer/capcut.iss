@@ -1,5 +1,7 @@
 #define AppName "CapCut Auto Editor"
-#define AppVersion "8.2.2"
+#ifndef AppVersion
+  #define AppVersion "8.3.2"
+#endif
 [Setup]
 AppId={{F3CD2BD4-6442-4B0D-AD86-A948819B66E6}
 AppName={#AppName}
@@ -28,3 +30,16 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\CapCutAutoEditor.exe"; Tasks:
 Name: desktopicon; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Значки:"
 [Run]
 Filename: "{app}\CapCutAutoEditor.exe"; Description: "Запустить {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\CapCutAutoEditor.exe"; Flags: nowait skipifnotsilent runasoriginaluser; Check: StudioUpdate
+
+[Code]
+function StudioUpdate: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if (CompareText(ParamStr(I), '/STUDIOUPDATE') = 0) or
+       (CompareText(ParamStr(I), '/RESTARTAPPLICATIONS') = 0) then
+      Result := True;
+end;
