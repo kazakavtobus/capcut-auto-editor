@@ -84,6 +84,12 @@ class GlassSurface(QFrame):
         if root is not None and root.frost is not None:
             origin=self.mapTo(root,QPoint(0,0));p.drawPixmap(QRectF(self.rect()),root.frost,QRectF(origin.x(),origin.y(),self.width(),self.height()))
             p.fillPath(path,QColor(12,9,24,125 if name=='sidebar' else 70))
+            # Displace the sampled artwork near the glass lip to give the edge depth.
+            if self.width()>24 and self.height()>24:
+                p.setOpacity(.34)
+                p.drawPixmap(QRectF(0,0,self.width(),9),root.frost,QRectF(origin.x()+3,origin.y()+4,self.width(),16))
+                p.drawPixmap(QRectF(0,self.height()-8,self.width(),8),root.frost,QRectF(origin.x()-3,origin.y()+self.height()-16,self.width(),16))
+                p.setOpacity(1.)
         light=QLinearGradient(0,0,r.width(),r.height())
         light.setColorAt(0,QColor(183,167,255,31));light.setColorAt(.28,QColor(124,101,227,12));light.setColorAt(.66,QColor(55,30,113,6));light.setColorAt(1,QColor(194,83,251,26))
         p.fillPath(path,light);p.setClipping(False)
@@ -91,7 +97,7 @@ class GlassSurface(QFrame):
         outline.setColorAt(0,QColor(217,199,255,125));outline.setColorAt(.43,QColor(144,112,206,27));outline.setColorAt(1,QColor(203,114,252,76))
         p.setBrush(Qt.NoBrush);p.setPen(QPen(outline,1));p.drawPath(path)
         if self.property('selected') or self.property('active'):
-            p.setPen(QPen(QColor('#b68afa'),1.4));p.drawPath(path)
+            p.fillPath(path,QColor(134,81,220,37));p.setPen(QPen(QColor('#b68afa'),1.4));p.drawPath(path)
 
 class AnimatedButton(QPushButton):
     def __init__(self,text='',parent=None):
