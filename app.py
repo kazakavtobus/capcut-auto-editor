@@ -32,7 +32,7 @@ from studio_pipeline import render_batch
 from studio_ui import MediaDialog, ProjectsDialog, ProfilesDialog, theme_style
 from desktop_ui import MediaPage, SongsPage, Ring, ProjectCount, icon, apply_appearance, panel
 from composition_preview import CompositionPreview
-from glass_ui import GlassBackdrop, AnimatedButton, AudioWave, Cover, SpacePlayback
+from glass_ui import GlassBackdrop, AnimatedButton, AudioWave, Cover, SpacePlayback, GlassSwitch, fade_page
 from account_names import account_name,validate_account_name
 from native_export import export_batch,receipt as export_receipt,verify_mp4,file_digest,export_root,activate_capcut_from_studio
 from export_names import manual_metadata
@@ -1103,7 +1103,7 @@ class MainWindow(QMainWindow):
         self.hidden_accounts={a for a in SETTINGS.get('montage_hidden_accounts',[]) if a in ('1','2')}
         saved_counts=SETTINGS.get('montage_counts',{})
         for a in ('1','2'):
-            c=QFrame();c.setObjectName('accountTile');cl=horizontal(c,10,(12,12,12,12))
+            c=QFrame(accounts);c.setObjectName('accountTile');cl=horizontal(c,10,(12,12,12,12))
             title=label(account_name(SETTINGS,a),'cardHeading',True);self.account_titles[a]=title
             st=label('Проверка эталона…','muted',True);self.profile_status[a]=st
             avatar=label(account_name(SETTINGS,a)[:1].upper(),'accountAvatar');avatar.setAlignment(Qt.AlignCenter);avatar.setFixedSize(38,38);cl.addWidget(avatar)
@@ -1113,7 +1113,7 @@ class MainWindow(QMainWindow):
         self.hidden_note=label('','muted',True);al.addWidget(self.hidden_note)
         l.addWidget(accounts);self.layout_accounts()
         controls=QFrame();controls.setObjectName('actionStrip');h=horizontal(controls,12,(14,10,14,10))
-        self.auto_export=QCheckBox('Автоэкспорт');self.auto_export.setToolTip('1080×1920 / 30 FPS. Для проверенных песен. Отправка в Telegram — только после подтверждения.')
+        self.auto_export=GlassSwitch('Автоэкспорт');self.auto_export.setToolTip('1080×1920 / 30 FPS. Для проверенных песен. Отправка в Telegram — только после подтверждения.')
         self.auto_export.setChecked(SETTINGS.get('auto_export',False));self.auto_export.toggled.connect(self.save_export_mode);h.addWidget(self.auto_export)
         h.addStretch();self.project_btn=btn('Последний проект','secondary',self.open_project_folder);self.project_btn.setEnabled(False);h.addWidget(self.project_btn)
         self.build_btn=btn('Создать проекты','primary',self.start);self.build_btn.setMinimumHeight(50);h.addWidget(self.build_btn,1);l.addWidget(controls)
@@ -1585,6 +1585,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(500,QApplication.instance().quit)
 
     def change_page(self,index):
+        previous=self.pages.currentIndex()
         if self.pages.currentIndex()==0 and index!=0 and hasattr(self,'drop') and self.drop.player:self.drop.player.pause()
         if self.pages.currentIndex()==5 and index!=5:
             for editor in (self.manual_page,self.subtitle_page):
@@ -1616,6 +1617,7 @@ class MainWindow(QMainWindow):
             for i,a in enumerate(('1','2')):self.tg_account.setItemText(i,account_name(SETTINGS,a))
             self.telegram_preview();self.refresh_export_list()
         self.pages.setCurrentIndex(index)
+        if index!=previous and index in (0,1,2,3,4,8,9) and self.isVisible():fade_page(self.pages.currentWidget())
         self.breadcrumb.setText(self.TITLES[index])
         for i,b in self.nav.items():b.setChecked(i==index)
         if index==0:self.refresh_dashboard()
@@ -1624,6 +1626,7 @@ class MainWindow(QMainWindow):
         self.audio=p
         self.drop.set_track(p)
         self.file_name.setText(str(p))
+        if not (self.worker and self.worker.isRunning()):self.activity.hide()
         self.note('Загружен музыкальный файл. Готов к монтажу.')
 
     def note(self,msg):
@@ -1720,7 +1723,7 @@ class MainWindow(QMainWindow):
 
     def start(self):
         if self.busy():
-            self.status.setText('Другая задача выполняется.');return
+            self.activity.show();self.status.setText('Другая задача выполняется.');return
         if not self.audio or not Path(self.audio).is_file():
             QMessageBox.warning(self,'Нет музыки','Сначала выбери аудиофайл.');return
         if not Path(SETTINGS.get('projects_folder','')).is_dir():

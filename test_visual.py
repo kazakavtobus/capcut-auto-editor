@@ -10,6 +10,7 @@ ROOT=tempfile.TemporaryDirectory()
 os.environ['LOCALAPPDATA']=ROOT.name
 from PySide6.QtWidgets import QApplication,QComboBox,QAbstractSpinBox,QAbstractItemView,QStyleOptionViewItem,QStyle
 from PySide6.QtCore import Qt,QRect
+from PySide6.QtTest import QTest
 from PySide6.QtGui import QColor,QImage,QPalette,QPainter
 from app import MainWindow,SETTINGS
 from desktop_ui import apply_appearance,asset_colors
@@ -93,9 +94,11 @@ class VisualTests(unittest.TestCase):
                         self.assertGreater(count_color(img,'#eef0f4' if dark else '#20242c'),12,(theme,width,value))
                     control.setValue(1 if account=='1' else 0)
                 w.counts['1'].plus.click();self.assertEqual(w.counts['1'].value(),2)
+                w.set_account_visible('1',False);self.assertEqual(w.selected_counts()['1'],0);self.assertEqual(w.counts['1'].value(),2)
+                w.set_account_visible('1',True);self.assertEqual(w.selected_counts()['1'],2)
                 self.assertIn('2',w.build_btn.text());w.counts['1'].minus.click()
                 for page in (0,3,4,5,6,7,8,9,1,2):
-                    w.change_page(page);self.settle()
+                    w.change_page(page);QTest.qWait(170);self.settle()
                     self.assertEqual(w.pages.currentIndex(),page)
                     self.assertTrue(w.pages.currentWidget().isVisible())
                     img=w.grab();self.assertTrue(img.save(str(self.out/f'{theme}-{width}-{page}.png')))
@@ -147,6 +150,9 @@ class VisualTests(unittest.TestCase):
                 w.open_manual();self.settle()
                 self.assertIsNotNone(w.manual_page)
                 self.assertTrue(w.manual_page.isVisible())
+                editor=w.manual_page;hits=[];editor.space_playback.action=lambda:hits.append(1)
+                editor.table.setFocus();self.settle();QTest.keyClick(editor.table,Qt.Key_Space);self.assertEqual(hits,[1])
+                editor.lyrics.setFocus();self.settle();QTest.keyClick(editor.lyrics,Qt.Key_Space);self.assertEqual(hits,[1]);self.assertIn(' ',editor.lyrics.toPlainText())
                 w.grab().save(str(self.out/f'{theme}-{width}-manual.png'))
                 w.manual_page.reject();self.settle()
         w.close();self.settle()

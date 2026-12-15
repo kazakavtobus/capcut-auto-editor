@@ -74,22 +74,22 @@ class WaveformTimeline(QWidget):
         p=QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         dark=bool(QApplication.instance().property('studioDark'))
-        p.fillRect(self.rect(),QColor('#242832' if dark else '#f0f3f8'))
+        p.fillRect(self.rect(),QColor('#272232' if dark else '#f0f3f8'))
         mid=67
         w=max(1,self.width()-30)
         if self.peaks:
             for n in range(w):
                 i=min(len(self.peaks)-1,int(n/w*len(self.peaks)))
                 h=min(48,3+self.peaks[i]*65)
-                p.setPen(QPen(QColor('#3478f6') if self._sec(n+15)<self.position else QColor('#8794a9' if dark else '#a2afc2'),1))
+                p.setPen(QPen(QColor('#b17bd3') if self._sec(n+15)<self.position else QColor('#8794a9' if dark else '#a2afc2'),1))
                 p.drawLine(n+15,int(mid-h/2),n+15,int(mid+h/2))
-        p.fillRect(0,110,self.width(),35,QColor('#1c2029' if dark else '#e3e8f1'))
+        p.fillRect(0,110,self.width(),35,QColor('#1b1825' if dark else '#e3e8f1'))
         for i,row in enumerate(self.rows):
             start,end = float(row['start']),float(row['end'])
             left=max(15,round(self._x(start)))
             right=min(self.width()-15,round(self._x(end)))
             if right<=left:continue
-            p.fillRect(left,112,right-left,27,QColor('#3478f6' if i==self.selected else '#53647f' if dark else '#d0def2'))
+            p.fillRect(left,112,right-left,27,QColor('#b17bd3' if i==self.selected else '#53647f' if dark else '#d0def2'))
             if i==self.selected:
                 p.fillRect(left,112,3,27,QColor('#ffffff'))
                 p.fillRect(right-3,112,3,27,QColor('#ffffff'))
