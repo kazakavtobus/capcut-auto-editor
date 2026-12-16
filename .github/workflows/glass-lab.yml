@@ -18,6 +18,10 @@ jobs:
           python -m pip install PySide6==6.11.2 Pillow
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 fonts-dejavu-core
+      - name: QML and Python syntax preflight
+        run: |
+          python -m py_compile glass_lab/run.py glass_lab/build_icon.py
+          pyside6-qmlformat glass_lab/qml/Main.qml > /dev/null
       - name: Compile the pinned upstream shaders
         working-directory: glass_lab/vendor/qt/LiquidGlass/shaders
         run: |

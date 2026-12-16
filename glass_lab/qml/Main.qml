@@ -216,7 +216,7 @@ Window {
     }
 
 
-    component Page: Item {
+    component WorkspacePage: Item {
         id: page
         property int tab: -1
         default property alias body: bodyColumn.data
@@ -229,6 +229,7 @@ Window {
         ColumnLayout { id:bodyColumn; anchors.fill:parent; spacing:14 }
     }
     component Heading: RowLayout {
+        id: headingRow
         property string title: ""
         property string detail: ""
         property string actionText: ""
@@ -236,10 +237,10 @@ Window {
         Layout.fillWidth:true
         ColumnLayout {
             Layout.fillWidth:true; spacing:5
-            Copy { text:parent.parent.title; font.pixelSize:34; font.weight:Font.DemiBold; Layout.fillWidth:true }
-            Copy { text:parent.parent.detail; color:win.ink.muted; font.pixelSize:14; Layout.fillWidth:true }
+            Copy { text:headingRow.title; font.pixelSize:34; font.weight:Font.DemiBold; Layout.fillWidth:true }
+            Copy { text:headingRow.detail; color:win.ink.muted; font.pixelSize:14; Layout.fillWidth:true }
         }
-        QuietButton { text:parent.actionText; visible:text!==""; prominent:true; onClicked:parent.action() }
+        QuietButton { text:headingRow.actionText; visible:text!==""; prominent:true; onClicked:headingRow.action() }
     }
     component SearchBox: TextField {
         id: field
@@ -281,7 +282,7 @@ Window {
         property bool picked:false
         signal activated()
         width:parent?parent.width:0
-        height:62; radius:14
+        implicitHeight:62; height:implicitHeight; radius:14
         color:picked?"#48634891":rowHover.hovered?"#18ffffff":"#09ffffff"
         border.color:picked?"#83b99ce7":"#15ffffff"
         Behavior on color { ColorAnimation { duration:190 } }
@@ -597,7 +598,7 @@ Window {
                     }
                 }
 
-                Page {
+                WorkspacePage {
                     id:mediaPage; tab:1; objectName:"page1"
                     property int chosen:-1
                     property var clips:["Ночной город","Снежная улица","Вечерние огни","В движении","Туман","На рассвете","Тихий снег","Мокрый асфальт","Свет в окне"]
@@ -631,7 +632,7 @@ Window {
                         }
                     }
                 }
-                Page {
+                WorkspacePage {
                     id:songsPage; tab:2;objectName:"page2"
                     property int selectedSong:-1
                     property var tracks:[["voidlove — Юбочка","12 фраз · 4 проекта",true],["Борис КолBASSoFF — Она не из тех","18 фраз · 6 проектов",true],["Арчик — Чудит","8 фраз · 2 проекта",false],["Ночной Хулиган — Тайны","Нет текста",false],["Seewoow — По секрету на весь мир","21 фраза · 3 проекта",true],["Маджи — Хищная","Черновик",false]]
@@ -661,7 +662,7 @@ Window {
                         QuietButton { text:"Редактировать текст";enabled:songsPage.selectedSong>=0;prominent:true;onClicked:win.activeTab=3 }
                     }
                 }
-                Page {
+                WorkspacePage {
                     id:captionPage;tab:3;objectName:"page3"
                     property int selectedPhrase:0
                     property real cursor:0.31
@@ -732,7 +733,9 @@ Window {
                         Layout.fillWidth:true;Layout.preferredHeight:124;corner:18;opticalEnabled:false
                         ColumnLayout {
                             anchors.fill:parent;anchors.margins:12;spacing:7
-                            RowLayout { Layout.fillWidth:true;Copy { text:"Таймлайн";font.pixelSize:14;font.weight:Font.DemiBold };Item { Layout.fillWidth:true };Copy { text:(captionPage.cursor*20).toFixed(1)+" / 20 с";font.pixelSize:13;color:win.ink.muted } }
+                            RowLayout { Layout.fillWidth:true;Copy { text:"Таймлайн";font.pixelSize:14;font.weight:Font.DemiBold }
+Item { Layout.fillWidth:true }
+Copy { text:(captionPage.cursor*20).toFixed(1)+" / 20 с";font.pixelSize:13;color:win.ink.muted } }
                             Item {
                                 id:timeline;Layout.fillWidth:true;Layout.fillHeight:true
                                 Row {
@@ -755,7 +758,7 @@ Window {
                     }
                     Timer { interval:100;repeat:true;running:captionPage.previewPlaying&&win.activeTab===3;onTriggered:captionPage.cursor=(captionPage.cursor+0.005)%1 }
                 }
-                Page {
+                WorkspacePage {
                     tab:4;objectName:"page4"
                     Heading { title:"Эталоны";detail:"Индивидуальный стиль каждого аккаунта" }
                     GridLayout {
@@ -775,14 +778,15 @@ Window {
                                     Copy { text:modelData[1];color:win.ink.muted;font.pixelSize:14;Layout.fillWidth:true }
                                     Copy { text:"✓ "+modelData[2];color:"#8fcdb3";font.pixelSize:13 }
                                     Item { Layout.fillHeight:true }
-                                    RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true };QuietButton { text:"Заменить шрифт";onClicked:win.notice="Демо: исходные стили не изменены." } }
+                                    RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true }
+QuietButton { text:"Заменить шрифт";onClicked:win.notice="Демо: исходные стили не изменены." } }
                                 }
                             }
                         }
                     }
                     Item { Layout.fillHeight:true }
                 }
-                Page {
+                WorkspacePage {
                     id:projectsPage;tab:5;objectName:"page5"
                     property int picked:-1
                     property var projects:[["Она не из тех","Green Music · 15 дек.","Готово"],["Она не из тех","Unison Muz · 15 дек.","Готово"],["Чудит","Green Music · 15 дек.","Готово"],["Юбочка","Unison Muz · 14 дек.","Без экспорта"],["Тайны","Green Music · 14 дек.","Готово"],["Хищная","Unison Muz · 13 дек.","Без экспорта"]]
@@ -794,7 +798,8 @@ Window {
                             delegate:GlassPanel {
                                 required property var modelData
                                 Layout.fillWidth:true;Layout.preferredHeight:82;corner:17;opticalEnabled:false
-                                ColumnLayout { anchors.fill:parent;anchors.margins:13;spacing:4;Copy { text:modelData[0];font.pixelSize:28;font.weight:Font.DemiBold };Copy { text:modelData[1];color:win.ink.muted;font.pixelSize:13 } }
+                                ColumnLayout { anchors.fill:parent;anchors.margins:13;spacing:4;Copy { text:modelData[0];font.pixelSize:28;font.weight:Font.DemiBold }
+Copy { text:modelData[1];color:win.ink.muted;font.pixelSize:13 } }
                             }
                         }
                     }
@@ -817,9 +822,11 @@ Window {
                             }
                         }
                     }
-                    RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true };QuietButton { text:"Редактор текста";enabled:projectsPage.picked>=0;onClicked:win.activeTab=3 };QuietButton { text:"К отгрузке";prominent:true;enabled:projectsPage.picked>=0;onClicked:win.activeTab=6 } }
+                    RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true }
+QuietButton { text:"Редактор текста";enabled:projectsPage.picked>=0;onClicked:win.activeTab=3 }
+QuietButton { text:"К отгрузке";prominent:true;enabled:projectsPage.picked>=0;onClicked:win.activeTab=6 } }
                 }
-                Page {
+                WorkspacePage {
                     id:deliveryPage;tab:6;objectName:"page6"
                     property bool automatic:false
                     property int chosen:0
@@ -849,17 +856,21 @@ Window {
                             }
                         }
                     }
-                    RowLayout { Layout.fillWidth:true;Copy { text:"Демонстрация · Telegram не подключён";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true };QuietButton { text:"Отправить выбранное";prominent:true;enabled:deliveryState.current===0;onClicked:win.notice="Демо: сообщения в Telegram не отправляются." } }
+                    RowLayout { Layout.fillWidth:true;Copy { text:"Демонстрация · Telegram не подключён";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true }
+QuietButton { text:"Отправить выбранное";prominent:true;enabled:deliveryState.current===0;onClicked:win.notice="Демо: сообщения в Telegram не отправляются." } }
                 }
-                Page {
+                WorkspacePage {
                     tab:7;objectName:"page7"
                     Heading { title:"Обработка";detail:"Очередь задач" }
                     GlassPanel {
                         Layout.fillWidth:true;Layout.preferredHeight:145;corner:22;opticalEnabled:false
                         ColumnLayout {
                             anchors.fill:parent;anchors.margins:18;spacing:13
-                            RowLayout { Layout.fillWidth:true;Glyph { glyph:"tasks" };Copy { text:"Юбочка · Unison Muz";font.pixelSize:19;font.weight:Font.DemiBold;Layout.fillWidth:true };Copy { text:"68%";font.pixelSize:22;font.weight:Font.DemiBold;color:"#c4a4ef" } }
-                            Rectangle { Layout.fillWidth:true;height:8;radius:4;color:"#1cffffff";Rectangle { width:parent.width*0.68;height:8;radius:4;gradient:Gradient { orientation:Gradient.Horizontal;GradientStop { position:0;color:"#7350b9" };GradientStop { position:1;color:"#bb96ec" } } } }
+                            RowLayout { Layout.fillWidth:true;Glyph { glyph:"tasks" }
+Copy { text:"Юбочка · Unison Muz";font.pixelSize:19;font.weight:Font.DemiBold;Layout.fillWidth:true }
+Copy { text:"68%";font.pixelSize:22;font.weight:Font.DemiBold;color:"#c4a4ef" } }
+                            Rectangle { Layout.fillWidth:true;height:8;radius:4;color:"#1cffffff";Rectangle { width:parent.width*0.68;height:8;radius:4;gradient:Gradient { orientation:Gradient.Horizontal;GradientStop { position:0;color:"#7350b9" }
+GradientStop { position:1;color:"#bb96ec" } } } }
                             Copy { text:"Рендеринг · пример состояния";font.pixelSize:13;color:win.ink.muted }
                         }
                     }
@@ -871,7 +882,7 @@ Window {
                     }
                     Item { Layout.fillHeight:true }
                 }
-                Page {
+                WorkspacePage {
                     tab:8;objectName:"settingsPage"
                     Heading { title:"Настройки";detail:"Интерфейс и предпочтения" }
                     GlassPanel {
@@ -879,8 +890,10 @@ Window {
                         ColumnLayout {
                             anchors.fill:parent;anchors.margins:16;spacing:12
                             Copy { text:"Внешний вид";font.pixelSize:21;font.weight:Font.DemiBold }
-                            RowLayout { Layout.fillWidth:true;Copy { text:"Оптическое стекло";Layout.fillWidth:true };QuietButton { text:win.glassEnabled?"Включено":"Выключено";selected:win.glassEnabled;onClicked:win.glassEnabled=!win.glassEnabled } }
-                            RowLayout { Layout.fillWidth:true;Copy { text:"Движение фона";Layout.fillWidth:true };QuietButton { text:win.motionEnabled?"Включено":"На паузе";selected:win.motionEnabled;onClicked:win.motionEnabled=!win.motionEnabled } }
+                            RowLayout { Layout.fillWidth:true;Copy { text:"Оптическое стекло";Layout.fillWidth:true }
+QuietButton { text:win.glassEnabled?"Включено":"Выключено";selected:win.glassEnabled;onClicked:win.glassEnabled=!win.glassEnabled } }
+                            RowLayout { Layout.fillWidth:true;Copy { text:"Движение фона";Layout.fillWidth:true }
+QuietButton { text:win.motionEnabled?"Включено":"На паузе";selected:win.motionEnabled;onClicked:win.motionEnabled=!win.motionEnabled } }
                         }
                     }
                     GlassPanel {
@@ -888,7 +901,8 @@ Window {
                         ColumnLayout {
                             anchors.fill:parent;anchors.margins:16;spacing:12
                             Copy { text:"Монтаж и хранение";font.pixelSize:21;font.weight:Font.DemiBold }
-                            RowLayout { Layout.fillWidth:true;Copy { text:"Экспорт после монтажа";Layout.fillWidth:true };QuietButton { text:win.autoExport?"Включено":"Выключено";selected:win.autoExport;onClicked:win.autoExport=!win.autoExport } }
+                            RowLayout { Layout.fillWidth:true;Copy { text:"Экспорт после монтажа";Layout.fillWidth:true }
+QuietButton { text:win.autoExport?"Включено":"Выключено";selected:win.autoExport;onClicked:win.autoExport=!win.autoExport } }
                             Copy { text:"Рабочие пути и подключения сохранены в стабильной программе.";color:win.ink.muted;font.pixelSize:13;Layout.fillWidth:true }
                         }
                     }

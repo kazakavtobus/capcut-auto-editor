@@ -26,6 +26,13 @@ def main():
             families=QFontDatabase.applicationFontFamilies(ident)
             if families and 'Inter Tight' in families:font='Inter Tight'
     engine=QQmlApplicationEngine()
+    qml_errors=[]
+    def record_qml_warnings(warnings):
+        for warning in warnings:
+            message=warning.toString()
+            if 'Main.qml' in message and any(term in message for term in ('ReferenceError:', 'TypeError:', 'Unable to assign', 'Binding loop detected')):
+                qml_errors.append(message)
+    engine.warnings.connect(record_qml_warnings)
     engine.addImportPath(str(root/'vendor'/'qt'))
     engine.rootContext().setContextProperty('uiFont',font)
     engine.load(QUrl.fromLocalFile(str(root/'qml'/'Main.qml')))
@@ -68,6 +75,7 @@ def main():
 
     def advance(stage):
         try:
+            if qml_errors:raise RuntimeError('QML binding error: '+ ' | '.join(qml_errors[:8]))
             if stage==0:
                 capture('glass-montage')
                 # QQuickImageBase::Status is not convertible through PySide's
@@ -200,6 +208,7 @@ def main():
                     obj.setProperty('activeTab',tab+1)
                     QTimer.singleShot(800,lambda:advance(stage+1))
                     return
+                if qml_errors:raise RuntimeError('QML binding error: '+ ' | '.join(qml_errors[:8]))
                 report['ok']=True
                 (out/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
                 print(report);app.exit(0);return
