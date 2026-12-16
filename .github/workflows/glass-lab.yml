@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: |
@@ -40,13 +40,13 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 1600x1000x24" python glass_lab/vendor/qt/examples/pyside/main.py --grab glass-proof/upstream
           xvfb-run -a -s "-screen 0 1600x1000x24" python glass_lab/run.py --grab glass-proof/factory
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: glass-lab-linux-proof
           path: glass-proof/
           if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: glass-lab-shaders
           path: glass_lab/vendor/qt/LiquidGlass/shaders/*.qsb
@@ -56,11 +56,11 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: glass-lab-shaders
           path: glass_lab/vendor/qt/LiquidGlass/shaders
@@ -90,13 +90,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows shader smoke failed' }
           $proof = Get-Content "$out/report.json" -Raw | ConvertFrom-Json
           if (!$proof.ok) { throw 'No passing optical proof' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: glass-lab-windows-proof
           path: glass-proof/
           if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: FactoryGlassLab-Windows
           path: dist/FactoryGlassLab/

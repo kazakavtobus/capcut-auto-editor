@@ -390,30 +390,53 @@ Window {
                         Item { Layout.fillWidth: true }
                         QuietButton { text: "Управление"; onClicked: win.notice="В прототипе два демонстрационных аккаунта. Рабочие четыре аккаунта сохранены." }
                     }
-                    RowLayout {
-                        Layout.fillWidth: true; spacing: 13
+                    Item {
+                        id: accountRow
+                        Layout.fillWidth: true; Layout.preferredHeight: 92
                         Repeater {
                             model: ["Unison Muz","Green Music"]
                             delegate: GlassPanel {
+                                id: accountCard
                                 required property int index
                                 required property string modelData
-                                Layout.fillWidth: true; Layout.preferredHeight: 92
+                                x: index * (width + 13)
+                                width: (accountRow.width-13)/2
+                                height: accountRow.height
                                 corner: 22; hoverable: true; strength: 26; opticalEnabled: false
-                                RowLayout {
-                                    anchors.fill: parent; anchors.margins: 15; spacing: 12
-                                    Rectangle {
-                                        width: 44; height: 44; radius: 13
-                                        color: index===0 ? "#7554b8" : "#258b71"; border.color: "#55ffffff"
-                                        Copy { anchors.centerIn: parent; text: index===0?"U":"G"; font.pixelSize: 21; font.weight: Font.Bold }
+                                Rectangle {
+                                    id: accountAvatar
+                                    x: 15; anchors.verticalCenter: parent.verticalCenter
+                                    width: 44; height: 44; radius: 13
+                                    color: accountCard.index===0 ? "#7554b8" : "#258b71"; border.color: "#55ffffff"
+                                    Copy { anchors.centerIn: parent; text: accountCard.index===0?"U":"G"; font.pixelSize: 21; font.weight: Font.Bold }
+                                }
+                                Column {
+                                    anchors.left: accountAvatar.right; anchors.leftMargin: 12
+                                    anchors.right: accountStepper.left; anchors.rightMargin: 10
+                                    anchors.verticalCenter: parent.verticalCenter; spacing: 5
+                                    Copy { width: parent.width; text: accountCard.modelData; font.pixelSize: 18; font.weight: Font.DemiBold }
+                                    Copy { width: parent.width; text: accountCard.index===0?"Свой стиль":"Green Phantom"; font.pixelSize: 13; color: win.ink.muted }
+                                }
+                                Item {
+                                    id: accountStepper
+                                    anchors.right: parent.right; anchors.rightMargin: 15
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 142; height: 43
+                                    QuietButton {
+                                        x: 0; width: 42; height: 43; text: "−"; fixedWidth: 42
+                                        onClicked: { if(accountCard.index===0)win.count1=Math.max(0,win.count1-1);else win.count2=Math.max(0,win.count2-1) }
                                     }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true; spacing: 5
-                                        Copy { text: modelData; font.pixelSize: 18; font.weight: Font.DemiBold }
-                                        Copy { text: index===0?"Свой стиль":"Green Phantom"; font.pixelSize: 13; color: win.ink.muted }
+                                    Copy {
+                                        objectName: "accountCount"+accountCard.index
+                                        x: 52; width: 38; height: 43
+                                        text: accountCard.index===0?win.count1:win.count2
+                                        font.pixelSize: 22; font.weight: Font.DemiBold
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                                     }
-                                    QuietButton { text: "−"; fixedWidth: 42; onClicked: { if(index===0)win.count1=Math.max(0,win.count1-1);else win.count2=Math.max(0,win.count2-1) } }
-                                    Copy { objectName: "accountCount"+index; text: index===0?win.count1:win.count2; font.pixelSize: 22; font.weight: Font.DemiBold; Layout.preferredWidth: 38; Layout.minimumWidth: 38; Layout.maximumWidth: 38; horizontalAlignment: Text.AlignHCenter }
-                                    QuietButton { text: "+"; fixedWidth: 42; onClicked: { if(index===0)win.count1=Math.min(99,win.count1+1);else win.count2=Math.min(99,win.count2+1) } }
+                                    QuietButton {
+                                        x: 100; width: 42; height: 43; text: "+"; fixedWidth: 42
+                                        onClicked: { if(accountCard.index===0)win.count1=Math.min(99,win.count1+1);else win.count2=Math.min(99,win.count2+1) }
+                                    }
                                 }
                             }
                         }
