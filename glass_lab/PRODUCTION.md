@@ -16,3 +16,6 @@ Existing project subtitle editing and optional WhisperX are now wired to Glass. 
 
 ## User feedback fixes
 Separate large library models from frequent playback/status updates; no full disk refresh on ordinary tab changes, no rebuilding hidden classic export cards. Thumbnails load asynchronously at bounded size. Glass scrollbars, account visibility, settings layout, song double-click and top-bar background control corrected. Green Music restores the stronger emerald/lime overlay from 10.4.1 with a new renderer cache identity. Adding a song still selects it for montage, and library import now confirms success. No benchmark on the user's actual library yet.
+
+## Subtitle drag feedback
+Whole-block dragging and larger edge handles, shared-boundary trimming without overlap, stable press snapshots and 1×–8× timeline zoom with horizontal scrolling. Adjacent captions are shortened if necessary (minimum 20 ms); their text is not changed. Actual mouse interaction still needs Windows user verification.

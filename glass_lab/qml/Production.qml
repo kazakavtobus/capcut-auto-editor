@@ -735,16 +735,42 @@ Window {
                     property string title:"Выбери песню в библиотеке"
                     property real duration:0
                     property bool dirty:false
+                    property real zoom:1
+                    // Drag from a fixed press snapshot, including neighboring boundaries.
+                    // Adjacent captions may share a boundary; moving it adjusts both.
+                    function dragSnapshot(i) {
+                        if(i<0||i>=phrases.count)return null
+                        let p=phrases.get(i),prev=i>0?phrases.get(i-1):null,next=i+1<phrases.count?phrases.get(i+1):null
+                        return {i:i,a:Number(p.start),b:Number(p.end),
+                                pa:prev?Number(prev.start):0,pb:prev?Number(prev.end):0,
+                                na:next?Number(next.start):duration,nb:next?Number(next.end):duration,
+                                hasPrev:!!prev,hasNext:!!next}
+                    }
+                    function dragTiming(s,edge,delta) {
+                        if(!s||win.live.busy||!isFinite(delta)||s.i>=phrases.count)return
+                        const minLength=0.02
+                        let a=s.a,b=s.b
+                        let lower=s.hasPrev?Math.min(s.a,s.pa+minLength):0
+                        let upper=s.hasNext?Math.max(s.b,s.nb-minLength):duration
+                        if(edge==="start")a=Math.max(lower,Math.min(b-minLength,a+delta))
+                        else if(edge==="end")b=Math.max(a+minLength,Math.min(upper,b+delta))
+                        else {
+                            let shift=Math.max(lower-a,Math.min(upper-b,delta))
+                            a+=shift;b+=shift
+                        }
+                        if(!isFinite(a)||!isFinite(b)||a<0||b>duration+0.001||b<=a)return
+                        // Restore previous edges from the press snapshot when dragging back.
+                        if(s.hasPrev)phrases.setProperty(s.i-1,"end",Math.min(s.pb,a).toFixed(3))
+                        if(s.hasNext)phrases.setProperty(s.i+1,"start",Math.max(s.na,b).toFixed(3))
+                        phrases.setProperty(s.i,"start",a.toFixed(3))
+                        phrases.setProperty(s.i,"end",b.toFixed(3))
+                        dirty=true
+                    }
                     function mark(edge) {
                         if(selectedPhrase>=phrases.count||!duration||win.live.activeSong!==songKey)return
                         const i=selectedPhrase, p=phrases.get(i)
                         let t=cursor*duration
-                        let lower=i>0?Number(phrases.get(i-1).end):0
-                        let upper=i+1<phrases.count?Number(phrases.get(i+1).start):duration
-                        if(edge==="start")t=Math.max(lower,Math.min(Number(p.end)-0.02,t))
-                        else t=Math.max(Number(p.start)+0.02,Math.min(upper,t))
-                        if(!isFinite(t)||t<0||t>duration)return
-                        phrases.setProperty(i,edge,t.toFixed(3));dirty=true
+                        dragTiming(dragSnapshot(i),edge,t-Number(p[edge]))
                     }
                     function load(key) {
                         if(win.live.busy)return
@@ -854,14 +880,25 @@ Window {
                         }
                     }
                     GlassPanel {
-                        Layout.fillWidth:true;Layout.preferredHeight:168;corner:18;opticalEnabled:false
+                        Layout.fillWidth:true;Layout.preferredHeight:192;corner:18;opticalEnabled:false
                         ColumnLayout {
                             anchors.fill:parent;anchors.margins:12;spacing:7
                             RowLayout { Layout.fillWidth:true;Copy { text:"Таймлайн";font.pixelSize:14;font.weight:Font.DemiBold }
-Item { Layout.fillWidth:true }
-Copy { text:(captionPage.cursor*captionPage.duration).toFixed(1)+" / "+captionPage.duration.toFixed(1)+" с";font.pixelSize:13;color:win.ink.muted } }
-                            Item {
-                                id:timeline;Layout.fillWidth:true;Layout.fillHeight:true
+                                QuietButton { text:"−";fixedWidth:32;implicitHeight:30;enabled:captionPage.zoom>1;onClicked:captionPage.zoom=Math.max(1,captionPage.zoom/2) }
+                                Copy { text:captionPage.zoom+"×";font.pixelSize:13;color:win.ink.muted }
+                                QuietButton { text:"+";fixedWidth:32;implicitHeight:30;enabled:captionPage.zoom<8;onClicked:captionPage.zoom=Math.min(8,captionPage.zoom*2) }
+                                Item { Layout.fillWidth:true }
+                                Copy { text:(captionPage.cursor*captionPage.duration).toFixed(1)+" / "+captionPage.duration.toFixed(1)+" с";font.pixelSize:13;color:win.ink.muted }
+                            }
+                            Flickable {
+                                id:timelineViewport
+                                Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+                                contentWidth:timeline.width;contentHeight:timeline.height
+                                flickableDirection:Flickable.HorizontalFlick
+                                interactive:false
+                                ScrollBar.horizontal:GlassScrollBar { policy:ScrollBar.AsNeeded }
+                                Item {
+                                id:timeline;width:timelineViewport.width*captionPage.zoom;height:78
                                 clip:true
                                 Row {
                                     width:parent.width;height:36;spacing:0
@@ -893,37 +930,46 @@ Copy { text:(captionPage.cursor*captionPage.duration).toFixed(1)+" / "+captionPa
                                         border.color:captionPage.selectedPhrase===index?"#e0c7ff":"#9475b0";clip:true
                                         Copy { anchors.centerIn:parent;width:Math.max(0,parent.width-18);text:segment.phrase;font.pixelSize:11;horizontalAlignment:Text.AlignHCenter }
                                         MouseArea {
-                                            anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8
-                                            onClicked:{captionPage.selectedPhrase=segment.index;if(win.live.activeSong===captionPage.songKey)windowBridge.seek(segment.a/captionPage.duration)}
+                                            anchors.fill:parent;anchors.leftMargin:Math.min(12,segment.width*0.25);anchors.rightMargin:Math.min(12,segment.width*0.25)
+                                            enabled:!win.live.busy;preventStealing:true;cursorShape:pressed?Qt.ClosedHandCursor:Qt.OpenHandCursor
+                                            property var snapshot:null
+                                            property real pressX:0
+                                            property bool moved:false
+                                            onPressed:mouse=>{
+                                                captionPage.selectedPhrase=segment.index
+                                                snapshot=captionPage.dragSnapshot(segment.index)
+                                                pressX=mapToItem(timeline,mouse.x,mouse.y).x
+                                                moved=false
+                                            }
+                                            onPositionChanged:mouse=>{
+                                                if(!pressed||!snapshot||timeline.width<=0)return
+                                                let dx=mapToItem(timeline,mouse.x,mouse.y).x-pressX
+                                                if(Math.abs(dx)>=2)moved=true
+                                                if(moved)captionPage.dragTiming(snapshot,"move",dx*captionPage.duration/timeline.width)
+                                            }
+                                            onReleased:if(!moved&&win.live.activeSong===captionPage.songKey)windowBridge.seek(segment.a/captionPage.duration)
                                         }
                                         Repeater {
                                             model:["start","end"]
                                             delegate:Rectangle {
                                                 required property string modelData
-                                                width:Math.min(8,segment.width/2);height:segment.height;radius:3;color:"#d6b7fb"
+                                                width:Math.min(12,segment.width*0.25);height:segment.height;radius:3;color:"#d6b7fb"
                                                 x:modelData==="start"?0:segment.width-width
                                                 MouseArea {
                                                     id:edgeDrag
                                                     anchors.fill:parent;cursorShape:Qt.SizeHorCursor
-                                                    enabled:!win.live.busy
-                                                    property real original:0
+                                                    enabled:!win.live.busy;preventStealing:true
+                                                    property var snapshot:null
                                                     property real pressX:0
                                                     onPressed:mouse=>{
                                                         captionPage.selectedPhrase=segment.index
-                                                        original=modelData==="start"?segment.a:segment.b
+                                                        snapshot=captionPage.dragSnapshot(segment.index)
                                                         pressX=mapToItem(timeline,mouse.x,mouse.y).x
                                                     }
                                                     onPositionChanged:mouse=>{
-                                                        if(!pressed||timeline.width<=0)return
+                                                        if(!pressed||!snapshot||timeline.width<=0)return
                                                         let delta=(mapToItem(timeline,mouse.x,mouse.y).x-pressX)*captionPage.duration/timeline.width
-                                                        let i=segment.index
-                                                        let lower=i>0?Number(phrases.get(i-1).end):0
-                                                        let upper=i+1<phrases.count?Number(phrases.get(i+1).start):captionPage.duration
-                                                        let lo=modelData==="start"?lower:segment.a+0.02
-                                                        let hi=modelData==="start"?segment.b-0.02:upper
-                                                        if(!isFinite(lo)||!isFinite(hi)||hi<lo)return
-                                                        let t=Math.max(lo,Math.min(hi,original+delta))
-                                                        phrases.setProperty(i,modelData,t.toFixed(3));captionPage.dirty=true
+                                                        captionPage.dragTiming(snapshot,modelData,delta)
                                                     }
                                                 }
                                             }
@@ -931,9 +977,11 @@ Copy { text:(captionPage.cursor*captionPage.duration).toFixed(1)+" / "+captionPa
                                     }
                                 }
                                 Rectangle { x:Math.min(timeline.width-2,timeline.width*captionPage.cursor);width:2;height:timeline.height;radius:1;color:"#e9d8ff";Behavior on x { NumberAnimation { duration:100 } } }
+                                }
+                            }
                                 Slider {
                                     id: scrubber
-                                    anchors.bottom:parent.bottom;width:parent.width;height:22;from:0;to:1;value:captionPage.cursor;enabled:win.live.activeSong===captionPage.songKey;onMoved:windowBridge.seek(value)
+                                    Layout.fillWidth:true;Layout.preferredHeight:22;from:0;to:1;value:captionPage.cursor;enabled:win.live.activeSong===captionPage.songKey;onMoved:windowBridge.seek(value)
                                     background:Rectangle {
                                         x:scrubber.leftPadding;y:scrubber.topPadding+(scrubber.availableHeight-height)/2
                                         width:scrubber.availableWidth;height:4;radius:2;color:"#35ffffff"
@@ -944,7 +992,6 @@ Copy { text:(captionPage.cursor*captionPage.duration).toFixed(1)+" / "+captionPa
                                         width:13;height:13;radius:7;color:scrubber.pressed?"#ffffff":"#c7a2ff";border.color:"#e1caff"
                                     }
                                 }
-                            }
                         }
                     }
                 }
