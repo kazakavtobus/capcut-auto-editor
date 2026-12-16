@@ -11,10 +11,15 @@ Window {
     minimumWidth: 1050; minimumHeight: 790
     visible: true
     color: "#0b0b10"
-    title: "TikTok Factory · Glass Lab"
+    title: "TikTok Factory · Glass Lab 2"
     property bool motionEnabled: true
     property bool glassEnabled: true
     property real phase: 0
+    property real pointerX: 0
+    property real pointerY: 0
+    property var sections: ["Монтаж","Медиатека","Песни","Субтитры","Эталоны","Проекты","Отгрузка","Обработка","Настройки"]
+    Behavior on pointerX { NumberAnimation { duration: 650; easing.type: Easing.OutCubic } }
+    Behavior on pointerY { NumberAnimation { duration: 650; easing.type: Easing.OutCubic } }
     property int activeTab: 0
     property bool playing: false
     property real playhead: 0.32
@@ -25,55 +30,52 @@ Window {
     property var ink: ({fg:"#f3f1f8", muted:"#a7a4b4", soft:"#d3c4f1", accent:"#a98bdf"})
     // The animation is deliberately slow, and can be disabled or paused while minimized.
     NumberAnimation on phase {
-        from: 0; to: 6.283185307; duration: 36000
+        from: 0; to: 6.283185307; duration: 14000
         loops: Animation.Infinite; running: win.motionEnabled && win.visible && win.visibility !== Window.Minimized
     }
 
     Item {
         id: ambience
         anchors.fill: parent
-        Rectangle { anchors.fill: parent; color: "#0b0b10" }
-        // Radial gradients are drawn as scene-graph shapes, not a series of opaque cards.
-        Shape {
+        clip: true
+        Rectangle { anchors.fill: parent; color: "#09090e" }
+        // A cached luminous texture, translated on the scene graph. No per-frame
+        // geometry rebuild or CPU blur. Alpha preserves the black graphite base.
+        Image {
+            id: violet
+            objectName: "violetGlow"
+            source: "art/ambient.svg"
+            width: ambience.width*1.08; height: ambience.height*1.32
+            sourceSize: Qt.size(900,900)
+            x: ambience.width*(0.03+0.32*Math.sin(win.phase))+win.pointerX*35
+            y: ambience.height*(-0.18+0.25*Math.cos(win.phase))+win.pointerY*25
+            opacity: 0.87+0.12*Math.sin(win.phase+0.7)
+            scale: 1.0+0.10*Math.cos(win.phase)
+            smooth: true
+        }
+        Rectangle {
             anchors.fill: parent
-            ShapePath {
-                strokeWidth: 0; strokeColor: "transparent"
-                fillGradient: RadialGradient {
-                    centerX: ambience.width*(0.72+0.12*Math.sin(win.phase))
-                    centerY: ambience.height*(0.70+0.13*Math.cos(win.phase))
-                    centerRadius: ambience.width*0.55
-                    focalX: centerX; focalY: centerY
-                    GradientStop { position: 0.0; color: "#4b255e" }
-                    GradientStop { position: 0.36; color: "#291937" }
-                    GradientStop { position: 0.72; color: "#15111f" }
-                    GradientStop { position: 1.0; color: "#0b0b10" }
-                }
-                startX: 0; startY: 0
-                PathLine { x: ambience.width; y: 0 }
-                PathLine { x: ambience.width; y: ambience.height }
-                PathLine { x: 0; y: ambience.height }
-                PathLine { x: 0; y: 0 }
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#10000000" }
+                GradientStop { position: 1; color: "#59000000" }
             }
         }
-        Shape {
-            anchors.fill: parent
-            ShapePath {
-                strokeWidth: 0; strokeColor: "transparent"
-                fillGradient: RadialGradient {
-                    centerX: ambience.width*(0.12+0.08*Math.cos(win.phase))
-                    centerY: ambience.height*(0.10+0.06*Math.sin(win.phase))
-                    centerRadius: ambience.width*0.34
-                    focalX: centerX; focalY: centerY
-                    GradientStop { position: 0; color: "#36446468" }
-                    GradientStop { position: 1; color: "#00446468" }
+        HoverHandler {
+            onPointChanged: {
+                if (win.motionEnabled) {
+                    win.pointerX = point.position.x / Math.max(1, ambience.width) - 0.5
+                    win.pointerY = point.position.y / Math.max(1, ambience.height) - 0.5
                 }
-                startX: 0; startY: 0
-                PathLine { x: ambience.width; y: 0 }
-                PathLine { x: ambience.width; y: ambience.height }
-                PathLine { x: 0; y: ambience.height }
-                PathLine { x: 0; y: 0 }
             }
         }
+    }
+
+    component Glyph: Image {
+        property string glyph: "montage"
+        source: "icons/"+glyph+".svg"
+        sourceSize: Qt.size(48,48)
+        fillMode: Image.PreserveAspectFit
+        implicitWidth: 20; implicitHeight: 20
     }
 
     component Copy: Text {
@@ -88,11 +90,12 @@ Window {
         implicitWidth: Math.max(40, caption.implicitWidth+32)
         implicitHeight: 43
         hoverEnabled: true
-        scale: down ? 0.96 : 1
-        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        scale: down ? 0.94 : hovered ? 1.045 : 1
+        Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+        transform: Translate { y: control.hovered && !control.down ? -2 : 0; Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } } }
         background: Rectangle {
             radius: 13
-            color: control.prominent ? (control.hovered ? "#ad8be7" : "#8e70c1") :
+            color: control.prominent ? (control.hovered ? "#e4d7ff" : "#cbb9ed") :
                    control.selected ? "#375d477a" : control.hovered ? "#22ffffff" : "#0affffff"
             border.width: control.prominent || control.selected || control.activeFocus ? 1 : 0
             border.color: "#75d9c6f4"
@@ -100,7 +103,7 @@ Window {
         }
         contentItem: Copy {
             id: caption; text: control.text
-            color: control.enabled ? win.ink.fg : win.ink.muted
+            color: control.enabled ? (control.prominent ? "#21172f" : win.ink.fg) : win.ink.muted
             font.pixelSize: 14; font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
@@ -112,19 +115,28 @@ Window {
         property alias shaderLog: optical.shaderLog
         property real strength: 35
         property bool hoverable: false
+        property bool opticalEnabled: true
         property real lightX: hoverable && hover.hovered ? hover.point.position.x/Math.max(1,width)-0.5 : -0.2
         Behavior on lightX { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
         default property alias body: content.data
         GlassSurface {
             id: optical
             anchors.fill: parent
-            visible: win.glassEnabled
+            visible: win.glassEnabled && panel.opticalEnabled
             backdrop: ambience
             backdropColor: win.color
             radius: panel.corner
             dark: true
             tintAmount: panel.strength
             light: Qt.point(panel.lightX,-0.96)
+        }
+        Rectangle {
+            anchors.fill: parent; radius: panel.corner
+            visible: !panel.opticalEnabled || !win.glassEnabled
+            color: panel.hoverable && hover.hovered ? "#20ffffff" : "#0cffffff"
+            border.color: panel.hoverable && hover.hovered ? "#77d5b9ff" : "#28ffffff"
+            Behavior on color { ColorAnimation { duration: 260 } }
+            Behavior on border.color { ColorAnimation { duration: 260 } }
         }
         HoverHandler { id: hover; enabled: panel.hoverable }
         Item { id: content; anchors.fill: parent }
@@ -133,39 +145,48 @@ Window {
     GlassPanel {
         id: sidebar
         objectName: "navGlass"
-        x: 18; y: 18; width: 224; height: win.height-36
-        corner: 27; strength: 27
+        x: 18; y: 26; width: 210; height: win.height-52
+        corner: 29; strength: 16
         ColumnLayout {
             anchors.fill: parent; anchors.margins: 16; spacing: 7
             RowLayout {
                 Layout.fillWidth: true; Layout.bottomMargin: 30; spacing: 11
                 Rectangle {
                     width: 37; height: 37; radius: 12; color: "#8e70c1"; border.color: "#c5a5f8"
-                    Copy { anchors.centerIn: parent; text: "F"; font.pixelSize: 23; font.weight: Font.Black }
+                    Glyph { anchors.centerIn: parent; glyph: "logo"; width: 25; height: 25 }
                 }
                 Copy { text: "TikTok Factory"; font.pixelSize: 19; font.weight: Font.DemiBold }
             }
-            Repeater {
-                model: ["Монтаж","Медиатека","Песни","Субтитры","Эталоны","Проекты","Отгрузка","Обработка","Настройки"]
-                delegate: AbstractButton {
-                    id: nav
-                    required property int index
-                    required property string modelData
-                    Layout.fillWidth: true; implicitHeight: 43
-                    hoverEnabled: true
-                    onClicked: {
-                        if (index===0 || index===8) win.activeTab=index
-                        else win.notice="В этой лаборатории проверяем главный экран. Остальные разделы не подключены."
-                    }
-                    background: Rectangle {
-                        radius: 12; color: win.activeTab===nav.index ? "#405d477a" : nav.hovered ? "#16ffffff" : "transparent"
-                        border.color: win.activeTab===nav.index ? "#46c7a6ec" : "transparent"
-                        Behavior on color { ColorAnimation { duration: 230 } }
-                    }
-                    contentItem: RowLayout {
-                        spacing: 12
-                        Copy { text: ["▣","▧","♫","≡","◇","▤","↗","◷","⚙"][nav.index]; font.pixelSize: 17; color: win.activeTab===nav.index ? "#e4d2ff" : win.ink.muted }
-                        Copy { text: nav.modelData; Layout.fillWidth: true; font.pixelSize: 15; color: win.activeTab===nav.index ? win.ink.fg : win.ink.muted }
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 9*48
+                Rectangle {
+                    id: navMarker
+                    objectName: "navMarker"
+                    x: 0; y: win.activeTab*48
+                    width: parent.width; height: 43; radius: 13
+                    color: "#38d5bbff"; border.color: "#75d7baff"
+                    Rectangle { x: 0; y: 10; width: 3; height: 23; radius: 2; color: "#eddbff" }
+                    Behavior on y { NumberAnimation { duration: 350; easing.type: Easing.OutCubic } }
+                }
+                Repeater {
+                    model: win.sections
+                    delegate: AbstractButton {
+                        id: nav
+                        required property int index
+                        required property string modelData
+                        x: 0; y: index*48; width: parent.width; height: 43
+                        hoverEnabled: true
+                        onClicked: win.activeTab=index
+                        background: Rectangle {
+                            radius: 13; color: nav.hovered && win.activeTab!==nav.index ? "#18ffffff" : "transparent"
+                            Behavior on color { ColorAnimation { duration: 230 } }
+                        }
+                        contentItem: RowLayout {
+                            spacing: 11
+                            Glyph { glyph: ["montage","media","songs","captions","profiles","projects","send","tasks","settings"][nav.index]; opacity: win.activeTab===nav.index ? 1 : 0.72 }
+                            Copy { text: nav.modelData; Layout.fillWidth: true; font.pixelSize: 15; color: win.activeTab===nav.index ? win.ink.fg : win.ink.muted }
+                        }
                     }
                 }
             }
@@ -183,7 +204,7 @@ Window {
             anchors.fill: parent; spacing: 22
             RowLayout {
                 Layout.fillWidth: true
-                Copy { text: win.activeTab===8 ? "Настройки стекла" : "Монтаж"; font.pixelSize: 15; color: win.ink.muted }
+                Copy { text: win.sections[win.activeTab]; font.pixelSize: 15; color: win.ink.muted }
                 Item { Layout.fillWidth: true }
                 Rectangle { width: 7; height: 7; radius: 4; color: "#87c9ae" }
                 Copy { text: "Демо-режим"; font.pixelSize: 13; color: win.ink.muted }
@@ -192,7 +213,9 @@ Window {
             Item {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 ColumnLayout {
+                    objectName: "montagePage"
                     anchors.fill: parent; spacing: 14
+                    transform: Translate { y: win.activeTab===0 ? 0 : 24; Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } } }
                     opacity: win.activeTab===0 ? 1 : 0
                     visible: opacity>0.005
                     enabled: win.activeTab===0
@@ -205,12 +228,16 @@ Window {
                             Copy { text: "Что сегодня монтируем?"; font.pixelSize: 38; font.weight: Font.DemiBold }
                         }
                         Item { Layout.fillWidth: true }
-                        Copy { text: "▧  216     ♫  50     ▤  161"; font.pixelSize: 15; color: win.ink.soft }
+                        RowLayout { spacing: 8
+                            Glyph { glyph: "media" } Copy { text: "216"; font.pixelSize: 15 } Item { width: 10 }
+                            Glyph { glyph: "songs" } Copy { text: "50"; font.pixelSize: 15 } Item { width: 10 }
+                            Glyph { glyph: "projects" } Copy { text: "161"; font.pixelSize: 15 }
+                        }
                     }
                     GlassPanel {
                         objectName: "playerGlass"
                         Layout.fillWidth: true; Layout.preferredHeight: 98
-                        corner: 23; strength: 31; hoverable: true
+                        corner: 26; strength: 15; hoverable: true
                         RowLayout {
                             anchors.fill: parent; anchors.margins: 18; spacing: 18
                             QuietButton {
@@ -260,7 +287,7 @@ Window {
                                 required property int index
                                 required property string modelData
                                 Layout.fillWidth: true; Layout.preferredHeight: 92
-                                corner: 20; hoverable: true; strength: 26
+                                corner: 22; hoverable: true; strength: 26; opticalEnabled: false
                                 RowLayout {
                                     anchors.fill: parent; anchors.margins: 15; spacing: 12
                                     Rectangle {
@@ -283,7 +310,7 @@ Window {
                     GlassPanel {
                         objectName: "actionGlass"
                         Layout.fillWidth: true; Layout.preferredHeight: 76
-                        corner: 21; strength: 30
+                        corner: 24; strength: 18
                         RowLayout {
                             anchors.fill: parent; anchors.margins: 13; spacing: 12
                             AbstractButton {
@@ -322,7 +349,29 @@ Window {
                     Item { Layout.fillHeight: true }
                 }
                 ColumnLayout {
+                    anchors.fill: parent; spacing: 18
+                    opacity: win.activeTab>0 && win.activeTab<8 ? 1 : 0
+                    visible: opacity>0.005; enabled: win.activeTab>0 && win.activeTab<8
+                    Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.InOutCubic } }
+                    transform: Translate { y: opacity>0.99 ? 0 : 20; Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } } }
+                    Copy { text: win.sections[win.activeTab]; font.pixelSize: 38; font.weight: Font.DemiBold }
+                    Copy { text: "Экран в разработке · демонстрационные данные"; color: win.ink.muted }
+                    GlassPanel {
+                        Layout.fillWidth: true; Layout.preferredHeight: 115; strength: 14
+                        RowLayout {
+                            anchors.fill: parent; anchors.margins: 24; spacing: 18
+                            Glyph { glyph: ["montage","media","songs","captions","profiles","projects","send","tasks","settings"][win.activeTab]; width: 34; height: 34 }
+                            Copy { text: "Рабочие данные не подключены"; font.pixelSize: 21; font.weight: Font.DemiBold }
+                            Item { Layout.fillWidth: true }
+                            QuietButton { text: "К монтажу"; onClicked: win.activeTab=0 }
+                        }
+                    }
+                    Item { Layout.fillHeight: true }
+                }
+                ColumnLayout {
+                    objectName: "settingsPage"
                     anchors.fill: parent; spacing: 20
+                    transform: Translate { y: win.activeTab===8 ? 0 : 24; Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } } }
                     opacity: win.activeTab===8 ? 1 : 0
                     visible: opacity>0.005; enabled: win.activeTab===8
                     Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }

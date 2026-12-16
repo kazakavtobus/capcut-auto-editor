@@ -75,9 +75,30 @@ def main():
                         diffs.append((abs(c.red()-d.red())+abs(c.green()-d.green())+abs(c.blue()-d.blue()))/3)
                 report['ambient_pixel_delta']=sum(diffs)/max(1,len(diffs))
                 if report['ambient_pixel_delta']<0.3:raise RuntimeError('Ambient state did not change')
+                # Prove the running animation, not just two forced static states.
+                obj.setProperty('motionEnabled',True)
+                report['live_phase_start']=float(obj.property('phase'))
+                capture('motion-start')
+            elif stage==3:
+                capture('motion-end')
+                report['live_phase_end']=float(obj.property('phase'))
+                if abs(report['live_phase_end']-report['live_phase_start'])<0.08:raise RuntimeError('Live background animation is stalled')
+                a,b=shots['motion-start'],shots['motion-end']
+                values=[]
+                for x in range(a.width()//3,a.width()-20,16):
+                    for y in range(50,a.height()-30,16):
+                        c,d=a.pixelColor(x,y),b.pixelColor(x,y)
+                        values.append((abs(c.red()-d.red())+abs(c.green()-d.green())+abs(c.blue()-d.blue()))/3)
+                report['live_pixel_delta']=sum(values)/max(1,len(values))
+                if report['live_pixel_delta']<0.5:raise RuntimeError('Live animation not visible in rendered frames')
+                marker=window.findChild(QObject,'navMarker')
+                report['nav_start']=float(marker.property('y'))
                 obj.setProperty('activeTab',8)
             else:
                 capture('glass-settings')
+                marker=window.findChild(QObject,'navMarker')
+                report['nav_end']=float(marker.property('y'))
+                if abs(report['nav_end']-384)>2:raise RuntimeError('Animated navigation did not settle')
                 report['ok']=True
                 (out/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
                 print(report);app.exit(0);return
