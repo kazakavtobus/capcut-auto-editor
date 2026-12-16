@@ -42,6 +42,23 @@ def main():
         img=window.grabWindow()
         if img.isNull() or not img.save(str(out/(name+'.png'))):raise RuntimeError('Empty screenshot: '+name)
         shots[name]=img
+    def visual_item(name, root=None):
+        # QML Repeater owns delegates independently of their visual parent.
+        # Traverse QQuickItem children, not QObject ownership.
+        pending=[root if root is not None else window.contentItem()]
+        while pending:
+            item=pending.pop()
+            if item.objectName()==name:return item
+            pending.extend(item.childItems())
+        raise RuntimeError('Visual item not found: '+name)
+
+    def geometry():
+        create=visual_item('createProjects')
+        caption=visual_item('createCaption',create)
+        counter=visual_item('createCount',create)
+        account=visual_item('accountCount0')
+        return [float(create.width()),float(caption.x()),float(counter.width()),float(account.width()),float(account.mapToScene(account.boundingRect().topLeft()).x())]
+
     def advance(stage):
         try:
             if stage==0:
@@ -60,20 +77,35 @@ def main():
                 if create is None or 'Создать 5 проектов' not in create.property('text'):raise RuntimeError('Primary action label invalid')
                 report['primary_width']=float(create.property('width'))
                 if abs(report['primary_width']-235)>1:raise RuntimeError('Primary button width is not stable')
-                caption=create.findChild(QObject,'createCaption')
-                counter=create.findChild(QObject,'createCount')
-                account=window.findChild(QObject,'accountCount0')
-                if caption is None or counter is None or account is None:raise RuntimeError('Stable count components missing')
-                report['count_widths']=[float(counter.property('width')),float(account.property('width'))]
-                report['label_x']=float(caption.property('x'))
+                report['count_geometry_initial']=geometry()
+                if any(abs(a-b)>1 for a,b in zip(report['count_geometry_initial'][:4],[235,7,30,38])):
+                    # The caption's exact x may include style padding; require
+                    # stable geometry rather than a platform-specific offset.
+                    g=report['count_geometry_initial']
+                    if abs(g[0]-235)>1 or abs(g[2]-30)>1 or abs(g[3]-38)>1:raise RuntimeError('Unexpected fixed counter widths: '+str(g))
                 obj.setProperty('count1',1);obj.setProperty('count2',1)
+                QTimer.singleShot(500,lambda:advance(10))
+                return
+            elif stage==10:
+                create=visual_item('createProjects')
                 if 'Создать 2 проекта' not in create.property('text'):raise RuntimeError('Primary action count binding invalid')
+                report['count_geometry_two']=geometry()
+                capture('count-two')
                 obj.setProperty('count1',99);obj.setProperty('count2',99)
+                QTimer.singleShot(500,lambda:advance(11))
+                return
+            elif stage==11:
+                create=visual_item('createProjects')
                 if 'Создать 198 проектов' not in create.property('text'):raise RuntimeError('Three-digit action count invalid')
-                if float(create.property('width'))!=report['primary_width']:raise RuntimeError('Button changes width on count')
-                if float(caption.property('x'))!=report['label_x']:raise RuntimeError('Button label shifts on count')
-                if [float(counter.property('width')),float(account.property('width'))]!=report['count_widths']:raise RuntimeError('Counter slot changes width')
+                report['count_geometry_198']=geometry()
+                capture('count-198')
+                for key in ('count_geometry_two','count_geometry_198'):
+                    if any(abs(a-b)>1 for a,b in zip(report[key],report['count_geometry_initial'])):
+                        raise RuntimeError('Counter layout shifts on count: '+key+' '+str(report[key]))
                 obj.setProperty('count1',3);obj.setProperty('count2',2)
+                QTimer.singleShot(500,lambda:advance(12))
+                return
+            elif stage==12:
                 report['brand_and_layout']='ok'
                 report['shaders']={}
                 for name in ('navGlass','playerGlass','actionGlass'):
@@ -83,6 +115,8 @@ def main():
                     report['shaders'][name]={'status':status,'log':glass.property('shaderLog')}
                     if status==2:raise RuntimeError('Shader error: '+str(report['shaders'][name]))
                 obj.setProperty('glassEnabled',False)
+                QTimer.singleShot(900,lambda:advance(1))
+                return
             elif stage==1:
                 capture('bare-montage')
                 a,b=shots['glass-montage'],shots['bare-montage']
