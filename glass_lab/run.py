@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 import sys
 import json
-from PySide6.QtCore import QObject, QTimer, QUrl
+from PySide6.QtCore import QObject, QTimer, QUrl, QPointF
 from PySide6.QtGui import QGuiApplication, QFontDatabase, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
@@ -57,7 +57,14 @@ def main():
         caption=visual_item('createCaption',create)
         counter=visual_item('createCount',create)
         account=visual_item('accountCount0')
-        return [float(create.width()),float(caption.x()),float(counter.width()),float(account.width()),float(account.mapToScene(account.boundingRect().topLeft()).x())]
+        # QQuickText.boundingRect() describes the painted text, not the
+        # fixed item slot. Centered glyphs of different widths legitimately
+        # have different left edges. Compare item origins and allocated widths.
+        origin=QPointF(0,0)
+        return [float(create.width()),float(caption.x()),float(counter.width()),float(account.width()),
+                float(account.mapToScene(origin).x()),float(create.mapToScene(origin).x()),
+                float(caption.mapToScene(origin).x()),float(counter.mapToScene(origin).x()),
+                float(account.mapToScene(QPointF(account.width()/2,0)).x())]
 
     def advance(stage):
         try:
