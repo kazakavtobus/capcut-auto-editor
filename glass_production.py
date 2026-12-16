@@ -26,6 +26,12 @@ class GlassAlignmentWorker(QThread):
 
 class ProductionBridge(WindowBridge):
     stateChanged=Signal()
+    mediaChanged=Signal()
+    songsChanged=Signal()
+    projectsChanged=Signal()
+    recentChanged=Signal()
+    deliveriesChanged=Signal()
+    peaksChanged=Signal()
     error=Signal(str)
     captionsRequired=Signal(str)
     alignmentReady=Signal('QVariantList')
@@ -34,6 +40,8 @@ class ProductionBridge(WindowBridge):
         self.native=native
         self.settings=settings
         self._data={}
+        self._live={}
+        native.glass_mode=True
         self._status='Glass · интеграционная сборка'
         self._busy=False
         self._visible=False
@@ -45,12 +53,31 @@ class ProductionBridge(WindowBridge):
         self.timer.timeout.connect(self.tick)
         self.timer.start(250)
     @Property('QVariantMap',notify=stateChanged)
-    def state(self):return self._data
+    def state(self):return self._live
+    @Property('QVariantList',notify=mediaChanged)
+    def media(self):return self._data.get('media',[])
+    @Property('QVariantList',notify=songsChanged)
+    def songs(self):return self._data.get('songs',[])
+    @Property('QVariantList',notify=projectsChanged)
+    def projects(self):return self._data.get('projects',[])
+    @Property('QVariantList',notify=recentChanged)
+    def recent(self):return self._data.get('recent',[])
+    @Property('QVariantMap',notify=deliveriesChanged)
+    def deliveries(self):return self._data.get('deliveries',{})
+    @Property('QVariantList',notify=peaksChanged)
+    def peaks(self):return self._data.get('peaks',[])
     def library(self):return MediaLibrary(self.settings.get('media_root') or None)
     def update(self,values):
-        if any(self._data.get(k)!=v for k,v in values.items()):
-            self._data={**self._data,**values}
+        changed={k:v for k,v in values.items() if self._data.get(k)!=v}
+        if not changed:return
+        self._data.update(changed)
+        models=('media','songs','projects','recent','deliveries','peaks')
+        live={k:v for k,v in changed.items() if k not in models}
+        if live:
+            self._live={**self._live,**live}
             self.stateChanged.emit()
+        for key in models:
+            if key in changed:getattr(self,key+'Changed').emit()
     @Slot()
     def refresh(self):
         if self.native.busy():return
@@ -230,9 +257,20 @@ class ProductionBridge(WindowBridge):
             self.error.emit('Сначала заверши обработку.');return
         self.native.change_page(index)
         self.native.show();self.native.raise_();self.native.activateWindow()
-    @Slot()
+    @Slot(result=bool)
     def pickAudio(self):
-        self.native.drop.pick();self.refresh();self.tick()
+        if self.native.busy():
+            self.error.emit('Сначала заверши текущую обработку.');return False
+        dialog=QFileDialog()
+        dialog.setWindowTitle('Добавить песню')
+        dialog.setFileMode(QFileDialog.ExistingFile)
+        dialog.setNameFilters(['Аудио (*.mp3 *.wav *.m4a *.flac *.ogg *.aac *.opus)','Все файлы (*)'])
+        dialog.winId()
+        if self.window and dialog.windowHandle():dialog.windowHandle().setTransientParent(self.window)
+        if not dialog.exec():return False
+        if not self.native.set_audio(dialog.selectedFiles()[0]):
+            self.error.emit('Не удалось добавить песню. Подробности в журнале.');return False
+        self.refresh();self.tick();return True
     def _song_record_path(self,key):
         import re
         if not re.fullmatch(r'[a-f0-9]{64}',key):raise ValueError('Неизвестная песня.')
@@ -269,13 +307,15 @@ class ProductionBridge(WindowBridge):
             if QMessageBox.question(self.native,'Удалить запись?','Удалить сохранённый текст и таймкоды? Аудио и проекты останутся.')!=QMessageBox.Yes:return
             path.unlink();self.refresh()
         except Exception as exc:self.error.emit(str(exc))
-    @Slot(str)
+    @Slot(str,result=bool)
     def useSong(self,key):
-        if self.native.busy():return
+        if self.native.busy():return False
         try:
             path=self._find_song(key)
-            if path:self.native.set_audio(str(path));self.refresh();self.tick()
-        except Exception as exc:self.error.emit(str(exc))
+            if not path:return False
+            if not self.native.set_audio(str(path)):return False
+            self.tick();return True
+        except Exception as exc:self.error.emit(str(exc));return False
     @Slot(str,result='QVariantMap')
     def loadCaptions(self,key):
         if self.native.busy():return {}
@@ -561,10 +601,11 @@ def smoke_glass(app,engine,bridge,window):
         try:
             if index==0:
                 assert len(bridge.state.get('accounts',[]))==4
-                assert bridge.state.get('songs')==[]
-                assert bridge.state.get('projects')==[]
-                assert bridge.state.get('media')==[]
-                assert not bridge.state.get('deliveries')
+                assert bridge.songs==[]
+                assert bridge.projects==[]
+                assert bridge.media==[]
+                assert not bridge.deliveries
+                assert 'media' not in bridge.state and 'songs' not in bridge.state
                 assert len(bridge.state.get('profileFonts',[]))==4
                 assert len(bridge.storageSettings()['names'])==4
                 assert 'token' not in bridge.telegramSettings()

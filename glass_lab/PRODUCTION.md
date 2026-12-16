@@ -13,3 +13,6 @@ Glass uses actual time-proportional subtitle segments, waveform, editable edges,
 
 ## Project caption editing
 Existing project subtitle editing and optional WhisperX are now wired to Glass. Saving verifies the on-disk draft revision, preserves segment IDs, validates timing, updates the shared verified song library, and invalidates outdated export receipts without deleting MP4 files. WhisperX is optional and its result is not persisted without user confirmation. Windows build and full production batch tests remain required.
+
+## User feedback fixes
+Separate large library models from frequent playback/status updates; no full disk refresh on ordinary tab changes, no rebuilding hidden classic export cards. Thumbnails load asynchronously at bounded size. Glass scrollbars, account visibility, settings layout, song double-click and top-bar background control corrected. Green Music restores the stronger emerald/lime overlay from 10.4.1 with a new renderer cache identity. Adding a song still selects it for montage, and library import now confirms success. No benchmark on the user's actual library yet.

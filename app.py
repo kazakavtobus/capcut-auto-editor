@@ -1502,7 +1502,9 @@ class MainWindow(QMainWindow):
         from telegram_delivery import history_db
         from datetime import datetime
         self.export_location.setText(str(export_root(SETTINGS)))
-        for i,account in enumerate(('1','2','3','4'),1):self.export_filter.setItemText(i,account_name(SETTINGS,account))
+        for i,account in enumerate(('1','2','3','4'),1):
+            name=account_name(SETTINGS,account)
+            if self.export_filter.itemText(i)!=name:self.export_filter.setItemText(i,name)
         self.export_rows=[]
         states={}
         try:
@@ -1533,6 +1535,7 @@ class MainWindow(QMainWindow):
         self.export_selected.clear();self.export_archive.setChecked(False);self.render_export_cards()
 
     def render_export_cards(self,*args):
+        if getattr(self,'glass_mode',False) and not self.isVisible():return
         from datetime import datetime,timedelta
         self.export_cards={}
         while self.export_layout.count():
@@ -1920,7 +1923,7 @@ class MainWindow(QMainWindow):
         if index==0:self.refresh_dashboard()
 
     def set_audio(self,p):
-        if self.busy():return
+        if self.busy():return False
         try:
             source=Path(p);lib=MediaLibrary(SETTINGS.get('media_root') or None)
             saved=lib.store_song(source)
@@ -1928,12 +1931,13 @@ class MainWindow(QMainWindow):
             record=library.load(saved) or {};title=record.get('filename',source.name)
         except Exception as exc:
             report_exception(exc,'Сохранение аудио в библиотеку')
-            QMessageBox.warning(self,'Не удалось сохранить песню',str(exc));return
+            QMessageBox.warning(self,'Не удалось сохранить песню',str(exc));return False
         self.audio=str(saved)
         self.drop.set_track(str(saved),title)
         self.file_name.setText(str(saved))
         self.note('Песня сохранена в библиотеке. Готов к монтажу.')
         if self.songs_page:self.songs_page.refresh()
+        return True
 
     def note(self,msg):
         self.status.setText(msg)

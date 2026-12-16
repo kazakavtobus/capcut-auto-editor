@@ -41,7 +41,7 @@ Window {
     readonly property real playhead: live.fraction || 0
     readonly property bool autoExport: !!live.autoExport
     readonly property int totalCount: (live.counts || []).reduce((a,b,i)=>a+((live.hidden || [])[i]?0:b),0)
-    onActiveTabChanged: { windowBridge.refresh(); if(activeTab===3&&captionPage.songKey&&win.live.activeSong!==captionPage.songKey)windowBridge.useSong(captionPage.songKey) }
+    onActiveTabChanged: { if(activeTab===3&&captionPage.songKey&&win.live.activeSong!==captionPage.songKey)windowBridge.useSong(captionPage.songKey) }
     property string notice: ""
     property var ink: ({fg:"#f3f1f8", muted:"#a7a4b4", soft:"#d3c4f1", accent:"#a98bdf"})
     // The animation is deliberately slow, and can be disabled or paused while minimized.
@@ -249,6 +249,15 @@ Window {
         }
         QuietButton { text:headingRow.actionText; visible:text!==""; prominent:true; onClicked:headingRow.action() }
     }
+    component GlassScrollBar: ScrollBar {
+        id:bar
+        policy:ScrollBar.AsNeeded
+        implicitWidth:8
+        padding:1
+        minimumSize:0.06
+        background:Rectangle { radius:4;color:"#0affffff" }
+        contentItem:Rectangle { radius:3;color:bar.pressed?"#bda0e8":bar.hovered?"#9072bc":"#655478";opacity:bar.size<1?1:0 }
+    }
     component SearchBox: TextField {
         id: field
         implicitHeight:44
@@ -280,7 +289,7 @@ Window {
         property int sample: 0
         property string imageUrl: ""
         radius:15; color:"#17151f"
-        Image { id:artSource; anchors.fill:parent; source:picture.imageUrl; fillMode:Image.PreserveAspectCrop; visible:false }
+        Image { id:artSource; anchors.fill:parent; source:picture.imageUrl; sourceSize:Qt.size(400,300); asynchronous:true; fillMode:Image.PreserveAspectCrop; visible:false }
         Rectangle { id:artMask; anchors.fill:parent;radius:picture.radius;color:"white";visible:false;layer.enabled:true }
         MultiEffect {
             anchors.fill:parent;source:artSource;autoPaddingEnabled:false
@@ -296,13 +305,14 @@ Window {
         property bool picked:false
         property bool selectable:false
         signal activated()
+        signal doubleActivated()
         width:parent?parent.width:0
         implicitHeight:62; height:implicitHeight; radius:14
         color:picked?"#48634891":rowHover.hovered?"#18ffffff":"#09ffffff"
         border.color:picked?"#83b99ce7":"#15ffffff"
         Behavior on color { ColorAnimation { duration:190 } }
         HoverHandler { id:rowHover }
-        TapHandler { onTapped:dataRow.activated() }
+        TapHandler { onTapped:dataRow.activated();onDoubleTapped:dataRow.doubleActivated() }
         RowLayout {
             anchors.fill:parent; anchors.leftMargin:14; anchors.rightMargin:14; spacing:12
             Rectangle {
@@ -418,7 +428,6 @@ Window {
                 }
                 Rectangle { width: 7; height: 7; radius: 4; color: "#87c9ae" }
                 Copy { text: win.live.busy?"Обработка":"Готово"; font.pixelSize: 13; color: win.ink.muted }
-                QuietButton { text: win.motionEnabled ? "Ⅱ" : "▶"; onClicked: win.motionEnabled=!win.motionEnabled; GlassTip { visible: parent.hovered; text: "Анимация фона" } }
                 Repeater {
                     model:["minimize",win.maximized?"restore":"maximize","close"]
                     delegate:AbstractButton {
@@ -509,13 +518,13 @@ Window {
                                 Row {
                                     anchors.fill: parent; spacing: 2
                                     Repeater {
-                                        model: Math.max(1,(win.live.peaks||[]).length)
+                                        model: Math.max(1,(windowBridge.peaks||[]).length)
                                         Rectangle {
                                             required property int index
-                                            width: Math.max(1,(waveform.width-2*Math.max(0,(win.live.peaks||[]).length-1))/Math.max(1,(win.live.peaks||[]).length))
-                                            height: 3+((win.live.peaks||[])[index]||0)*42
+                                            width: Math.max(1,(waveform.width-2*Math.max(0,(windowBridge.peaks||[]).length-1))/Math.max(1,(windowBridge.peaks||[]).length))
+                                            height: 3+((windowBridge.peaks||[])[index]||0)*42
                                             y: (waveform.height-height)/2; radius: 2
-                                            color: index/Math.max(1,(win.live.peaks||[]).length) <= win.playhead ? "#d7b6ff" : "#80748e"
+                                            color: index/Math.max(1,(windowBridge.peaks||[]).length) <= win.playhead ? "#d7b6ff" : "#80748e"
                                         }
                                     }
                                 }
@@ -533,31 +542,33 @@ Window {
                     }
                     Item {
                         id: accountRow
-                        Layout.fillWidth: true; Layout.preferredHeight: 164
+                        readonly property var visibleAccounts:(win.live.accounts||[]).map((name,i)=>({name:name,slot:i})).filter(a=>!(win.live.hidden||[])[a.slot])
+                        Layout.fillWidth: true; Layout.preferredHeight: Math.max(0,Math.ceil(visibleAccounts.length/2)*86-8)
                         Repeater {
-                            model: win.live.accounts || []
+                            model: accountRow.visibleAccounts
                             delegate: GlassPanel {
                                 id: accountCard
                                 required property int index
-                                required property string modelData
+                                required property var modelData
+                                readonly property int slot:modelData.slot
                                 x: (index%2) * (width + 13)
                                 y: Math.floor(index/2)*86
-                                width: (accountRow.width-13)/2
+                                width: accountRow.visibleAccounts.length===1?accountRow.width:(accountRow.width-13)/2
                                 height: 78
                                 corner: 22; hoverable: true; strength: 26; opticalEnabled: false
                                 Rectangle {
                                     id: accountAvatar
                                     x: 15; anchors.verticalCenter: parent.verticalCenter
                                     width: 44; height: 44; radius: 13
-                                    color: ["#7554b8","#a27358","#5487bd","#258b71"][accountCard.index]; border.color: "#55ffffff"
-                                    Copy { anchors.centerIn: parent; text: accountCard.modelData.charAt(0).toUpperCase(); font.pixelSize: 21; font.weight: Font.Bold }
+                                    color: ["#7554b8","#a27358","#5487bd","#258b71"][accountCard.slot]; border.color: "#55ffffff"
+                                    Copy { anchors.centerIn: parent; text: accountCard.modelData.name.charAt(0).toUpperCase(); font.pixelSize: 21; font.weight: Font.Bold }
                                 }
                                 Column {
                                     anchors.left: accountAvatar.right; anchors.leftMargin: 12
                                     anchors.right: accountStepper.left; anchors.rightMargin: 10
                                     anchors.verticalCenter: parent.verticalCenter; spacing: 5
-                                    Copy { width: parent.width; text: accountCard.modelData; font.pixelSize: 18; font.weight: Font.DemiBold }
-                                    Copy { width: parent.width; text: (win.live.hidden||[])[accountCard.index]?"Скрыт":["Свой стиль","Ember Noir","Frozen Memories","Green Phantom"][accountCard.index]; font.pixelSize: 13; color: win.ink.muted }
+                                    Copy { width: parent.width; text: accountCard.modelData.name; font.pixelSize: 18; font.weight: Font.DemiBold }
+                                    Copy { width: parent.width; text: (win.live.hidden||[])[accountCard.slot]?"Скрыт":["Свой стиль","Ember Noir","Frozen Memories","Green Phantom"][accountCard.slot]; font.pixelSize: 13; color: win.ink.muted }
                                 }
                                 Item {
                                     id: accountStepper
@@ -566,18 +577,18 @@ Window {
                                     width: 142; height: 43
                                     QuietButton {
                                         x: 0; width: 42; height: 43; text: "−"; fixedWidth: 42
-                                        enabled: !win.live.busy && !(win.live.hidden||[])[accountCard.index]; onClicked: windowBridge.adjustCount(accountCard.index,-1)
+                                        enabled: !win.live.busy && !(win.live.hidden||[])[accountCard.slot]; onClicked: windowBridge.adjustCount(accountCard.slot,-1)
                                     }
                                     Copy {
-                                        objectName: "accountCount"+accountCard.index
+                                        objectName: "accountCount"+accountCard.slot
                                         x: 52; width: 38; height: 43
-                                        text: (win.live.counts||[])[accountCard.index] || 0
+                                        text: (win.live.counts||[])[accountCard.slot] || 0
                                         font.pixelSize: 22; font.weight: Font.DemiBold
                                         horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                                     }
                                     QuietButton {
                                         x: 100; width: 42; height: 43; text: "+"; fixedWidth: 42
-                                        enabled: !win.live.busy && !(win.live.hidden||[])[accountCard.index]; onClicked: windowBridge.adjustCount(accountCard.index,1)
+                                        enabled: !win.live.busy && !(win.live.hidden||[])[accountCard.slot]; onClicked: windowBridge.adjustCount(accountCard.slot,1)
                                     }
                                 }
                             }
@@ -609,7 +620,7 @@ Window {
                         objectName: "recentRow"
                         Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 105; spacing: 12
                         Repeater {
-                            model: win.live.recent || []
+                            model: windowBridge.recent || []
                             delegate: Item {
                                 required property int index
                                 required property var modelData
@@ -639,7 +650,7 @@ Window {
                 WorkspacePage {
                     id:mediaPage; tab:1; objectName:"page1"
                     property string chosen:""
-                    property var clips:win.live.media||[]
+                    property var clips:windowBridge.media||[]
                     readonly property var selectedClip:clips.find(x=>x.id===chosen)
                     Heading { title:"Медиатека"; detail:"Фрагменты для новых роликов"; actionText:"＋ Добавить"; onAction:windowBridge.importMedia(false) }
                     RowLayout {
@@ -651,7 +662,7 @@ Window {
                     FilterBar { id:mediaOrder; visible:false; options:["Новые","Старые"] }
                     Flickable {
                         Layout.fillWidth:true; Layout.fillHeight:true; clip:true; contentHeight:mediaGrid.height
-                        ScrollBar.vertical:ScrollBar {}
+                        ScrollBar.vertical:GlassScrollBar {}
                         GridLayout {
                             id:mediaGrid; width:parent.width-8; columns:width>950?4:3; rowSpacing:12; columnSpacing:12
                             Repeater {
@@ -683,9 +694,9 @@ Window {
                 WorkspacePage {
                     id:songsPage; tab:2;objectName:"page2"
                     property string selectedSong:""
-                    property var tracks:win.live.songs||[]
+                    property var tracks:windowBridge.songs||[]
                     readonly property var selectedTrack:tracks.find(x=>x[3]===selectedSong)
-                    Heading { title:"Песни";detail:"Треки и сохранённые тексты"; actionText:"＋ Добавить";onAction:windowBridge.pickAudio() }
+                    Heading { title:"Песни";detail:"Треки и сохранённые тексты"; actionText:"＋ Добавить";onAction:{if(windowBridge.pickAudio()){songsPage.selectedSong=win.live.activeSong;win.notice="Песня добавлена в библиотеку."}} }
                     RowLayout { Layout.fillWidth:true
                         SearchBox { id:songSearch;Layout.fillWidth:true;placeholderText:"Найти песню" }
                         FilterBar { id:songFilter;options:["Все","Проверено","Черновики"] }
@@ -693,7 +704,7 @@ Window {
                     }
                     Flickable {
                         Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:songRows.height
-                        ScrollBar.vertical:ScrollBar {}
+                        ScrollBar.vertical:GlassScrollBar {}
                         Column {
                             id:songRows;width:parent.width-8;spacing:7
                             Repeater {
@@ -703,6 +714,7 @@ Window {
                                     visible:modelData[0].toLowerCase().indexOf(songSearch.text.toLowerCase())>=0 && (songFilter.current===0 || modelData[2]===(songFilter.current===1))
                                     title:modelData[0];detail:modelData[1];status:modelData[2]?"✓ Проверено":"Черновик";glyph:"songs";picked:songsPage.selectedSong===modelData[3]
                                     onActivated:songsPage.selectedSong=modelData[3]
+                                    onDoubleActivated:{songsPage.selectedSong=modelData[3];if(windowBridge.useSong(modelData[3]))win.activeTab=0}
                                 }
                             }
                         }
@@ -710,7 +722,7 @@ Window {
                     RowLayout { Layout.fillWidth:true; Item { Layout.fillWidth:true }
                         QuietButton { text:"Переименовать";enabled:!!songsPage.selectedTrack&&!win.live.busy;onClicked:windowBridge.renameSong(songsPage.selectedSong) }
                         QuietButton { text:"Удалить запись";enabled:!!songsPage.selectedTrack&&!win.live.busy&&!(captionPage.dirty&&captionPage.songKey===songsPage.selectedSong);onClicked:{windowBridge.removeSong(songsPage.selectedSong);if(!songsPage.selectedTrack&&captionPage.songKey===songsPage.selectedSong){captionPage.songKey="";captionPage.title="Выбери песню в библиотеке";captionPage.duration=0;phrases.clear()}} }
-                        QuietButton { text:"Выбрать для монтажа";enabled:!!songsPage.selectedTrack&&!win.live.busy;onClicked:{windowBridge.useSong(songsPage.selectedSong);win.activeTab=0} }
+                        QuietButton { text:"Выбрать для монтажа";enabled:!!songsPage.selectedTrack&&!win.live.busy;onClicked:if(windowBridge.useSong(songsPage.selectedSong))win.activeTab=0 }
                         QuietButton { text:"Редактировать текст";enabled:!!songsPage.selectedTrack&&!win.live.busy;prominent:true;onClicked:captionPage.load(songsPage.selectedSong) }
                     }
                 }
@@ -790,7 +802,7 @@ Window {
                             }
                             Flickable {
                                 Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:phraseRows.height
-                                ScrollBar.vertical:ScrollBar {}
+                                ScrollBar.vertical:GlassScrollBar {}
                                 Column {
                                     id:phraseRows;width:parent.width-6;spacing:6
                                     Repeater {
@@ -833,7 +845,7 @@ Window {
                                         anchors.centerIn:parent
                                         width:Math.max(1,Math.min(parent.width,parent.height*9/16))
                                         height:width*16/9
-                                        radius:13;imageUrl:(win.live.media||[]).length?win.live.media[0].image:""
+                                        radius:13;imageUrl:(windowBridge.media||[]).length?windowBridge.media[0].image:""
                                         Copy { anchors.centerIn:parent;width:parent.width-20;text:captionPage.selectedPhrase<phrases.count?phrases.get(captionPage.selectedPhrase).phrase:"";font.pixelSize:Math.min(20,parent.width/9);font.weight:Font.Bold;wrapMode:Text.WordWrap;horizontalAlignment:Text.AlignHCenter;style:Text.Outline;styleColor:"#18121e" }
                                     }
                                 }
@@ -854,10 +866,10 @@ Copy { text:(captionPage.cursor*captionPage.duration).toFixed(1)+" / "+captionPa
                                 Row {
                                     width:parent.width;height:36;spacing:0
                                     Repeater {
-                                        model:(win.live.activeSong===captionPage.songKey?win.live.peaks:[])||[]
+                                        model:(win.live.activeSong===captionPage.songKey?windowBridge.peaks:[])||[]
                                         delegate:Rectangle {
                                             required property int index;required property var modelData
-                                            width:timeline.width/Math.max(1,(win.live.peaks||[]).length)
+                                            width:timeline.width/Math.max(1,(windowBridge.peaks||[]).length)
                                             height:Math.max(2,Math.min(36,Number(modelData)*36))
                                             y:(36-height)/2;color:"#766092";radius:1
                                         }
@@ -973,7 +985,7 @@ QuietButton { text:"Заменить шрифт";enabled:!win.live.busy;onClicke
                 WorkspacePage {
                     id:projectsPage;tab:5;objectName:"page5"
                     property string picked:""
-                    property var projects:win.live.projects||[]
+                    property var projects:windowBridge.projects||[]
                     readonly property var selectedProject:projects.find(x=>x[3]===picked)
                     Heading { title:"Проекты";detail:"История монтажа и готовые видео" }
                     RowLayout {
@@ -995,7 +1007,7 @@ Copy { text:modelData[1];color:win.ink.muted;font.pixelSize:13 } }
                         QuietButton { text:"Сбросить";onClicked:{projectState.current=0;projectSearch.clear()} }
                     }
                     Flickable {
-                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:projectRows.height;ScrollBar.vertical:ScrollBar {}
+                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:projectRows.height;ScrollBar.vertical:GlassScrollBar {}
                         Column { id:projectRows;width:parent.width-8;spacing:7
                             Repeater {
                                 model:projectsPage.projects
@@ -1016,11 +1028,11 @@ QuietButton { text:"Рендер";prominent:true;enabled:!!projectsPage.selected
                 WorkspacePage {
                     id:deliveryPage;tab:6;objectName:"page6"
                     property bool automatic:false
-                    property var readyVideos:Object.keys(win.live.deliveries||{}).filter(x=>win.live.deliveries[x].state==="ready")
-                    property var sentVideos:Object.keys(win.live.deliveries||{}).filter(x=>win.live.deliveries[x].state==="sent")
+                    property var readyVideos:Object.keys(windowBridge.deliveries||{}).filter(x=>windowBridge.deliveries[x].state==="ready")
+                    property var sentVideos:Object.keys(windowBridge.deliveries||{}).filter(x=>windowBridge.deliveries[x].state==="sent")
                     property var selectedVideos:[]
                     onReadyVideosChanged: selectedVideos=(selectedVideos||[]).filter(x=>readyVideos.indexOf(x)>=0)
-                    property var problemVideos:Object.keys(win.live.deliveries||{}).filter(x=>["pending","reexport"].indexOf(win.live.deliveries[x].state)>=0)
+                    property var problemVideos:Object.keys(windowBridge.deliveries||{}).filter(x=>["pending","reexport"].indexOf(windowBridge.deliveries[x].state)>=0)
                     readonly property int selectionCount:selectedVideos.length
                     readonly property int readyCount:readyVideos.length
                     readonly property int sentCount:sentVideos.length
@@ -1069,7 +1081,7 @@ QuietButton { text:"Рендер";prominent:true;enabled:!!projectsPage.selected
                         QuietButton { text:"Сбросить";enabled:deliveryPage.selectionCount>0;onClicked:deliveryPage.selectedVideos=[] }
                     }
                     Flickable {
-                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:deliveryRows.height;ScrollBar.vertical:ScrollBar {}
+                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:deliveryRows.height;ScrollBar.vertical:GlassScrollBar {}
                         Column {
                             id:deliveryRows;width:parent.width-8;spacing:7
                             Repeater {
@@ -1077,7 +1089,7 @@ QuietButton { text:"Рендер";prominent:true;enabled:!!projectsPage.selected
                                 delegate:DataRow {
                                     required property int index;required property string modelData
                                     objectName:"deliveryRow"+index
-                                    title:((win.live.deliveries||{})[modelData]||{}).name||"";detail:(((win.live.deliveries||{})[modelData]||{}).account||"")+" · "+(((win.live.deliveries||{})[modelData]||{}).date||"");status:deliveryState.current===2?(((win.live.deliveries||{})[modelData]||{}).state==="reexport"?"Нужен рендер":"Проверить отправку"):deliveryState.current===1?"Отправлено":"Готово";glyph:"send"
+                                    title:((windowBridge.deliveries||{})[modelData]||{}).name||"";detail:(((windowBridge.deliveries||{})[modelData]||{}).account||"")+" · "+(((windowBridge.deliveries||{})[modelData]||{}).date||"");status:deliveryState.current===2?(((windowBridge.deliveries||{})[modelData]||{}).state==="reexport"?"Нужен рендер":"Проверить отправку"):deliveryState.current===1?"Отправлено":"Готово";glyph:"send"
                                     selectable:deliveryState.current===0
                                     picked:selectable&&deliveryPage.selectedVideos.indexOf(modelData)>=0
                                     onActivated:if(selectable)deliveryPage.toggleVideo(modelData)
@@ -1138,7 +1150,7 @@ GradientStop { position:1;color:"#bb96ec" } } } }
                     }
                     Copy { text:win.live.batchTask||"Время партии появится после запуска";font.pixelSize:14;color:win.ink.muted;Layout.fillWidth:true;wrapMode:Text.WordWrap }
                     Copy { text:"Журнал обработки";font.pixelSize:21;font.weight:Font.DemiBold }
-                    ScrollView {
+                    ScrollView { ScrollBar.vertical:GlassScrollBar {}
                         Layout.fillWidth:true;Layout.fillHeight:true;clip:true
                         TextArea { text:win.live.log||"Здесь появятся этапы обработки.";readOnly:true;selectByMouse:true;wrapMode:TextEdit.Wrap;font.family:uiFont;font.pixelSize:14;color:win.ink.fg;background:Rectangle { radius:14;color:"#0cffffff" } }
                     }
@@ -1165,13 +1177,13 @@ QuietButton { text:win.motionEnabled?"Включено":"На паузе";select
                         }
                     }
                     GlassPanel {
-                        Layout.fillWidth:true;Layout.preferredHeight:150;corner:22;opticalEnabled:false
+                        Layout.fillWidth:true;Layout.preferredHeight:178;corner:22;opticalEnabled:false
                         ColumnLayout {
                             anchors.fill:parent;anchors.margins:16;spacing:12
                             Copy { text:"Монтаж и хранение";font.pixelSize:21;font.weight:Font.DemiBold }
                             RowLayout { Layout.fillWidth:true;Copy { text:"Экспорт после монтажа";Layout.fillWidth:true }
 QuietButton { text:win.autoExport?"Включено":"Выключено";selected:win.autoExport;onClicked:windowBridge.setAutoExport(!win.autoExport) } }
-                            QuietButton { text:"Папки, аккаунты и обработка";enabled:!win.live.busy;onClicked:storagePopup.openSettings() }
+                            QuietButton { text:"Папки, аккаунты и обработка";Layout.preferredHeight:43;Layout.alignment:Qt.AlignLeft;enabled:!win.live.busy;onClicked:storagePopup.openSettings() }
                         }
                     }
                     GlassPanel {
@@ -1220,7 +1232,7 @@ QuietButton { text:win.autoExport?"Включено":"Выключено";select
         contentItem:ColumnLayout {
             spacing:10
             Copy { text:"Папки и аккаунты";font.pixelSize:24;font.weight:Font.DemiBold;Layout.fillWidth:true }
-            ScrollView {
+            ScrollView { ScrollBar.vertical:GlassScrollBar {}
                 Layout.fillWidth:true;Layout.fillHeight:true;clip:true
                 ColumnLayout {
                     width:storagePopup.availableWidth-12;spacing:9
@@ -1283,7 +1295,7 @@ QuietButton { text:win.autoExport?"Включено":"Выключено";select
             SearchBox { id:telegramChats;Layout.fillWidth:true;placeholderText:"Chat ID через запятую" }
             Copy { text:"Добавь бота в нужный чат и отправь /start.";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true;wrapMode:Text.WordWrap }
             QuietButton { text:"Найти чаты";enabled:!win.live.busy;onClicked:windowBridge.findTelegram(telegramToken.text) }
-            ScrollView { Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+            ScrollView { ScrollBar.vertical:GlassScrollBar {} Layout.fillWidth:true;Layout.fillHeight:true;clip:true
                 TextArea { text:win.live.telegramFound||"";readOnly:true;selectByMouse:true;color:win.ink.fg;wrapMode:TextEdit.Wrap;background:Rectangle { radius:12;color:"#12ffffff" } }
             }
             Copy { text:win.live.telegramStatus||"";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true;wrapMode:Text.WordWrap }
@@ -1321,7 +1333,7 @@ QuietButton { text:win.autoExport?"Включено":"Выключено";select
             spacing:12
             Copy { text:"Текст песни";font.pixelSize:24;font.weight:Font.DemiBold }
             Copy { text:"Одна фраза на строку. Расстановка будет черновой — проверь тайминги.";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true;wrapMode:Text.WordWrap }
-            ScrollView { Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+            ScrollView { ScrollBar.vertical:GlassScrollBar {} Layout.fillWidth:true;Layout.fillHeight:true;clip:true
                 TextArea { id:lyricsInput;color:win.ink.fg;wrapMode:TextEdit.Wrap;placeholderText:"Вставь текст песни";background:Rectangle { radius:12;color:"#12ffffff" } }
             }
             RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true }
