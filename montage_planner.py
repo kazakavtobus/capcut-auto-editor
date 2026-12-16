@@ -16,7 +16,11 @@ def random_cut_ends(total, beats=(), rng=None):
         # A 3–4 second track cannot fit two shots of >=2 seconds.
         low = 1_500_000
         nmax = total // low
-    n = rng.randint(nmin, nmax)
+    # Avoid extreme shot counts when possible: at exact multiples these
+    # force every shot to the same length and erase timing variation.
+    candidates = list(range(nmin, nmax+1))
+    flexible = [n for n in candidates if total-n*low >= 250_000 and n*high-total >= 250_000]
+    n = rng.choice(flexible or candidates)
     beats = sorted({int(b) for b in beats if 0 < b < total})
     cuts, pos = [], 0
     for remaining in range(n - 1, 0, -1):
