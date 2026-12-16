@@ -135,6 +135,7 @@ class ProjectsDialog(QDialog):
     def __init__(self,parent,root=None,settings=None):
         super().__init__(parent);self.setWindowTitle('Проекты');self.resize(940,650)
         from desktop_ui import label,panel,button,icon
+        from glass_ui import FilterMenuButton,filter_chips
         self.host=parent;self.settings=dict(settings or {});self.library=MediaLibrary(root or None)
         self.rows=[];self.cards=[];self.page_size=24;self.page=0
         l=QVBoxLayout(self);l.setContentsMargins(28,24,28,24);l.setSpacing(16)
@@ -149,19 +150,21 @@ class ProjectsDialog(QDialog):
             v.addWidget(label(title,'muted'));value=label('0','metric');v.addWidget(value);self.metrics[key]=value;metrics.addWidget(box,1)
         l.addLayout(metrics)
         filters=QHBoxLayout();filters.setSpacing(8)
-        self.search=QLineEdit();self.search.setPlaceholderText('Найти песню или проект');self.search.addAction(icon('search'),QLineEdit.LeadingPosition);filters.addWidget(self.search,1)
+        self.search=QLineEdit();self.search.setPlaceholderText('Найти проект');self.search.setClearButtonEnabled(True);self.search.addAction(icon('search'),QLineEdit.LeadingPosition);filters.addWidget(self.search,1)
         from account_names import account_name
         self.account_filter=QComboBox();self.account_filter.addItem('Все аккаунты','')
         for key in ('1','2','3','4'):self.account_filter.addItem(account_name(self.settings,key),key)
-        filters.addWidget(self.account_filter)
-        self.state_filter=QComboBox();self.state_filter.addItem('Все статусы','');self.state_filter.addItem('Видео готово','ready');self.state_filter.addItem('Без экспорта','draft');self.state_filter.addItem('Папка недоступна','missing');filters.addWidget(self.state_filter)
-        l.addLayout(filters)
+        self.account_filter.setParent(self);self.account_filter.hide();filters.addWidget(FilterMenuButton(self.account_filter,'Аккаунт'))
+        self.state_filter=QComboBox(self);self.state_filter.addItem('Все статусы','');self.state_filter.addItem('Видео готово','ready');self.state_filter.addItem('Без экспорта','draft');self.state_filter.addItem('Недоступно','missing');self.state_filter.hide()
+        self.sort_filter=QComboBox(self);self.sort_filter.addItems(['Сначала новые','Сначала старые','По названию']);self.sort_filter.hide();filters.addWidget(FilterMenuButton(self.sort_filter,'Сортировка'))
+        filters.addWidget(button('Сбросить',self.clear_filters));l.addLayout(filters)
+        states=QHBoxLayout();states.addWidget(filter_chips(self.state_filter));states.addStretch();l.addLayout(states)
         self.scroll=QScrollArea();self.scroll.setObjectName('workspaceScroll');self.scroll.viewport().setObjectName('workspaceViewport');self.scroll.setWidgetResizable(True);self.scroll.setMinimumHeight(220)
         self.body=QWidget();self.body.setObjectName('page');self.grid=QVBoxLayout(self.body);self.grid.setContentsMargins(0,0,8,0);self.grid.setSpacing(10)
         self.scroll.setWidget(self.body);l.addWidget(self.scroll,1)
         footer=QHBoxLayout();self.count_label=label('','muted');footer.addWidget(self.count_label,1)
         self.prev=button('Назад',lambda:self.turn(-1));self.next=button('Далее',lambda:self.turn(1));footer.addWidget(self.prev);footer.addWidget(self.next);l.addLayout(footer)
-        self.search.textChanged.connect(self.reset_filter);self.account_filter.currentIndexChanged.connect(self.reset_filter);self.state_filter.currentIndexChanged.connect(self.reset_filter)
+        self.search.textChanged.connect(self.reset_filter);self.account_filter.currentIndexChanged.connect(self.reset_filter);self.state_filter.currentIndexChanged.connect(self.reset_filter);self.sort_filter.currentIndexChanged.connect(self.reset_filter)
         self.refresh()
     def refresh(self,*args):
         from native_export import receipt
@@ -189,6 +192,8 @@ class ProjectsDialog(QDialog):
         self.metrics['ready'].setText(str(sum(r['state']=='ready' for r in self.rows)))
         self.metrics['draft'].setText(str(sum(r['state']=='draft' for r in self.rows)))
         self.page=0;self.render_cards()
+    def clear_filters(self):
+        self.search.clear();self.account_filter.setCurrentIndex(0);self.state_filter.setCurrentIndex(0);self.sort_filter.setCurrentIndex(0)
     def reset_filter(self,*args):
         self.page=0;self.render_cards()
     def turn(self,direction):
@@ -203,6 +208,10 @@ class ProjectsDialog(QDialog):
         q=self.search.text().strip().casefold();account=self.account_filter.currentData();state=self.state_filter.currentData()
         rows=[r for r in self.rows if (not account or str(r['account'])==account) and (not state or r['state']==state)
               and q in (r['title']+' '+Path(r['path']).name+' '+r['account_label']).casefold()]
+        order=self.sort_filter.currentIndex()
+        if order==1:rows.sort(key=lambda r:float(r.get('created') or 0))
+        elif order==2:rows.sort(key=lambda r:r['title'].casefold())
+        else:rows.sort(key=lambda r:float(r.get('created') or 0),reverse=True)
         last=max(0,(len(rows)-1)//self.page_size);self.page=min(self.page,last);offset=self.page*self.page_size
         for row in rows[offset:offset+self.page_size]:
             card=panel();card.setObjectName('projectRow');self.cards.append(card);v=QVBoxLayout(card);v.setContentsMargins(14,10,14,10);v.setSpacing(6)
@@ -267,7 +276,7 @@ class ProfilesDialog(QDialog):
             head=QHBoxLayout();head.addWidget(account_avatar(account,account_name(self.names,account)));self.titles[account]=label(account_name(self.names,account),'cardHeading');head.addWidget(self.titles[account],1);v.addLayout(head)
             self.states[account]=label('','muted');self.states[account].setWordWrap(True);v.addWidget(self.states[account])
             self.fonts[account]=label('','muted');v.addWidget(self.fonts[account])
-            h=QHBoxLayout();h.addWidget(button('Импорт шрифта',lambda checked=False,a=account:self.pick_font(a),True))
+            h=QHBoxLayout();h.addStretch();h.addWidget(button('Заменить шрифт',lambda checked=False,a=account:self.pick_font(a)))
             if account=='1':h.addWidget(button('Импорт сохранённого ZIP',lambda checked=False,a=account:self.import_zip(a)))
             v.addLayout(h);grid.addWidget(card,i//2,i%2)
         l.addStretch();self.refresh()

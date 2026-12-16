@@ -34,7 +34,7 @@ from studio_pipeline import render_batch, factory_project_root
 from studio_ui import MediaDialog, ProjectsDialog, ProfilesDialog, theme_style
 from desktop_ui import MediaPage, SongsPage, Ring, ProjectCount, icon, apply_appearance, panel
 from composition_preview import CompositionPreview
-from glass_ui import GlassBackdrop, AnimatedButton, AudioWave, Cover, SpacePlayback, GlassSwitch, fade_page, GlassSurface, load_ui_font, WindowChrome, EdgeResize, account_avatar
+from glass_ui import GlassBackdrop, AnimatedButton, AudioWave, Cover, SpacePlayback, GlassSwitch, fade_page, GlassSurface, load_ui_font, WindowChrome, EdgeResize, account_avatar, flatten_workspace, round_window, transition_to, PhraseTable, FilterMenuButton, filter_chips
 from account_names import account_name,validate_account_name
 from native_export import receipt as export_receipt,verify_mp4,file_digest,export_root
 from remotion_export import render_batch_background, import_lut, lut_label, import_caption_font, caption_font_status
@@ -417,16 +417,16 @@ class SubtitleDialog(QDialog):
         container.addWidget(TitleBar(self,'Редактор субтитров'))
         body=QWidget();body.setObjectName('page')
         container.addWidget(body,1)
-        l=vertical(body,14,(24,22,24,22))
-        header=horizontal(space=12)
-        title=label('Доведём текст до идеала','heading')
+        l=vertical(body,10,(20,12,20,12))
+        header=horizontal(space=10)
+        title=label('Редактор текста','hero')
         header.addWidget(title);header.addStretch()
-        header.addWidget(btn('Выбрать проект','secondary',self.browse))
-        header.addWidget(btn('★  Сохранить текст в библиотеке','secondary',self.import_capcut))
+        header.addWidget(btn('Открыть проект','secondary',self.browse))
+        save_library=btn('В библиотеку','quiet',self.import_capcut);save_library.setToolTip('Сохранить текст песни в библиотеке');header.addWidget(save_library)
         l.addLayout(header)
-        self.pathlabel=label('Выбери локальный проект с субтитрами','muted',True)
+        self.pathlabel=label('Открой проект, чтобы начать','muted',True)
         l.addWidget(self.pathlabel)
-        self.table=QTableWidget(0,3)
+        self.table=PhraseTable(0,3)
         self.table.setObjectName('phrases');self.table.setHorizontalHeaderLabels(['Начало','Конец','Фраза']);self.table.verticalHeader().hide()
         self.table.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch)
         self.table.setColumnWidth(0,95);self.table.setColumnWidth(1,95)
@@ -435,17 +435,17 @@ class SubtitleDialog(QDialog):
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setDefaultSectionSize(43)
         self.table.setToolTip('Дважды нажми на ячейку, чтобы изменить текст или время')
-        self.table.setShowGrid(False);self.table.setAlternatingRowColors(True);self.table.verticalHeader().setDefaultSectionSize(40)
+        self.table.setShowGrid(False);self.table.setAlternatingRowColors(True);self.table.verticalHeader().setDefaultSectionSize(46)
         split=horizontal(space=12);split.addWidget(self.table,1)
-        side=QWidget();side.setObjectName('page');side.setFixedWidth(224);pv=vertical(side,8,(8,0,8,0));pv.setAlignment(Qt.AlignTop);pv.addWidget(label('Как будет выглядеть','muted'))
+        side=QWidget();side.setObjectName('page');side.setFixedWidth(184);pv=vertical(side,6,(5,0,5,0));pv.setAlignment(Qt.AlignTop);pv.addWidget(label('Предпросмотр','cardHeading'))
         self.preview_account=QComboBox()
         for key in ('1','2','3','4'):self.preview_account.addItem(account_name(SETTINGS,key),key)
-        pv.addWidget(self.preview_account);self.preview=PhrasePreview();pv.addWidget(self.preview,0,Qt.AlignHCenter);pv.addStretch()
+        pv.addWidget(self.preview_account);self.preview=PhrasePreview(150);pv.addWidget(self.preview,0,Qt.AlignHCenter);pv.addStretch()
         split.addWidget(side);l.addLayout(split,1)
-        editor_actions=horizontal(space=9)
-        editor_actions.addWidget(btn('＋  Добавить субтитр','primary',self.add_subtitle))
-        editor_actions.addWidget(btn('⧉  Дублировать','secondary',self.duplicate_subtitle))
-        editor_actions.addWidget(btn('−  Удалить','secondary',self.delete_subtitle))
+        editor_actions=horizontal(space=7)
+        add=btn('','iconAction',self.add_subtitle);add.setIcon(icon('plus','#ffffff',20));add.setFixedSize(38,38);add.setToolTip('Добавить фразу');add.setAccessibleName('Добавить фразу');editor_actions.addWidget(add)
+        editor_actions.addWidget(btn('Дублировать','quiet',self.duplicate_subtitle))
+        editor_actions.addWidget(btn('Удалить','quiet',self.delete_subtitle))
         editor_actions.addStretch()
         l.addLayout(editor_actions)
         self.wave=WaveformTimeline(self)
@@ -461,7 +461,7 @@ class SubtitleDialog(QDialog):
         self.play_label=label('00:00 / 00:00','muted')
         playback.addWidget(self.play_label)
         playback.addStretch()
-        self.align_btn=btn('◷  Уточнить тайминги (WhisperX)','secondary',self.align_subtitles)
+        self.align_btn=btn('Уточнить тайминги','secondary',self.align_subtitles);self.align_btn.setToolTip('Уточнить время фраз с помощью WhisperX')
         playback.addWidget(self.align_btn)
         l.addLayout(playback)
         self.library_badge=label('Исправления сохраняются в библиотеке песен','muted')
@@ -469,13 +469,13 @@ class SubtitleDialog(QDialog):
         self.table.itemSelectionChanged.connect(self.update_preview)
         self.table.itemChanged.connect(self.update_preview)
         controls=horizontal(space=10)
-        controls.addWidget(label('Сдвинуть всё на, сек.:','muted'))
+        controls.addWidget(label('Сдвиг всех фраз, сек.','muted'))
         self.shift=QDoubleSpinBox();self.shift.setRange(-5,5);self.shift.setSingleStep(.05)
         self.shift.setDecimals(2);self.shift.setValue(.20)
         controls.addWidget(self.shift)
         controls.addWidget(btn('Сдвинуть', 'secondary', self.shift_all))
         controls.addStretch()
-        controls.addWidget(btn('Сохранить в проект','primary',self.save))
+        controls.addWidget(btn('Сохранить','primary',self.save))
         l.addLayout(controls)
         note=label('Запятые в конце фраз удаляются автоматически. Изменяется только текстовая дорожка.','muted',True)
         note.hide();l.addWidget(note)
@@ -710,7 +710,7 @@ class ManualSongDialog(QDialog):
         base=vertical(shell,0,(0,0,0,0))
         base.addWidget(TitleBar(self,'Добавление песни · без Whisper'))
         page=QWidget();page.setObjectName('page');base.addWidget(page,1)
-        layout=vertical(page,12,(24,20,24,20))
+        layout=vertical(page,8,(20,12,20,12))
         h=horizontal(space=10)
         h.addWidget(label('Разметим новую песню','heading'));h.addStretch()
         h.addWidget(btn('Выбрать MP3','secondary',self.choose))
@@ -718,7 +718,7 @@ class ManualSongDialog(QDialog):
         self.filename=label('Нужно выбрать аудиофайл. Он остаётся на компьютере.','muted',True)
         layout.addWidget(self.filename)
         layout.addWidget(label('Вставь текст: одна строка — один субтитр. Или загрузи готовый SRT.','muted',True))
-        self.lyrics=QTextEdit();self.lyrics.setFixedHeight(95)
+        self.lyrics=QTextEdit();self.lyrics.setFixedHeight(76)
         self.lyrics.setPlaceholderText('Первая фраза\nВторая фраза\nТретья фраза')
         layout.addWidget(self.lyrics)
         h=horizontal(space=8)
@@ -728,19 +728,19 @@ class ManualSongDialog(QDialog):
         h.addStretch();layout.addLayout(h)
         self.hint=label('Начальные таймкоды ПРИБЛИЗИТЕЛЬНЫЕ. Обязательно проверь их по звуку.','muted',True)
         layout.addWidget(self.hint)
-        self.table=QTableWidget(0,3)
+        self.table=PhraseTable(0,3)
         self.table.setObjectName('phrases');self.table.setHorizontalHeaderLabels(['Начало','Конец','Фраза']);self.table.verticalHeader().hide()
         self.table.setColumnWidth(0,95);self.table.setColumnWidth(1,95)
         self.table.horizontalHeader().setSectionResizeMode(2,QHeaderView.Stretch)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setAlternatingRowColors(True)
-        self.table.setShowGrid(False);self.table.setAlternatingRowColors(True);self.table.verticalHeader().setDefaultSectionSize(40)
+        self.table.setShowGrid(False);self.table.setAlternatingRowColors(True);self.table.verticalHeader().setDefaultSectionSize(46)
         split=horizontal(space=12);split.addWidget(self.table,1)
-        side=QWidget();side.setObjectName('page');side.setFixedWidth(224);pv=vertical(side,8,(8,0,8,0));pv.setAlignment(Qt.AlignTop);pv.addWidget(label('Как будет выглядеть','muted'))
+        side=QWidget();side.setObjectName('page');side.setFixedWidth(184);pv=vertical(side,6,(5,0,5,0));pv.setAlignment(Qt.AlignTop);pv.addWidget(label('Предпросмотр','cardHeading'))
         self.preview_account=QComboBox()
         for key in ('1','2','3','4'):self.preview_account.addItem(account_name(SETTINGS,key),key)
-        pv.addWidget(self.preview_account);self.preview=PhrasePreview();pv.addWidget(self.preview,0,Qt.AlignHCenter);pv.addStretch()
+        pv.addWidget(self.preview_account);self.preview=PhrasePreview(150);pv.addWidget(self.preview,0,Qt.AlignHCenter);pv.addStretch()
         split.addWidget(side);layout.addLayout(split,1)
         actions=horizontal(space=8)
         actions.addWidget(btn('＋ Фраза','secondary',self.add_row))
@@ -1077,7 +1077,7 @@ class MainWindow(QMainWindow):
         top.insertWidget(4,btn('Обработка','quiet',lambda:self.change_page(8)))
         self.ring.hide()
         mainlayout.addWidget(self.header)
-        self.pages=QStackedWidget();mainlayout.addWidget(self.pages,1)
+        self.pages=QStackedWidget();self.pages.setObjectName('workspaceStack');mainlayout.addWidget(self.pages,1)
         self._make_nav()
         self._make_main_page();self._make_settings_page();self._make_about_page()
         for i in range(3,8):self.pages.addWidget(QWidget())
@@ -1109,6 +1109,7 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
+        if self.isVisible():round_window(self)
         if not hasattr(self,'nav'):return
         compact=self.width()<1050
         self.sidebar.setFixedWidth(72 if compact else 238)
@@ -1118,6 +1119,9 @@ class MainWindow(QMainWindow):
         if hasattr(self,'drop'):self.drop.wave.setVisible(self.width()>=1120)
         if hasattr(self,'metric_strip'):self.metric_strip.setVisible(self.width()>=1100)
         if hasattr(self,'hidden_note'):self.layout_accounts()
+
+    def showEvent(self,event):
+        super().showEvent(event);round_window(self)
 
     def toggle_theme(self):
         self.theme.setCurrentIndex(0 if self.theme.currentIndex() else 1)
@@ -1235,10 +1239,18 @@ class MainWindow(QMainWindow):
             try:seq=json.loads(row.get('sequence') or '[]');preview=byid.get(seq[0],{}).get('preview','') if seq else ''
             except (ValueError,TypeError,IndexError,KeyError):preview=''
             c=GlassSurface();c.setObjectName('recentCard');cl=vertical(c,6,(9,9,9,10));cl.addWidget(Cover(preview))
-            path=Path(row['path']);title=btn(path.name,'quiet',lambda _=False,p=path:QDesktopServices.openUrl(QUrl.fromLocalFile(str(p))))
-            title.setToolTip(str(path));title.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);cl.addWidget(title)
-            created=QDateTime.fromSecsSinceEpoch(int(row.get('created') or 0)).toString('dd.MM · HH:mm')
-            cl.addWidget(label(created+' · '+account_name(SETTINGS,str(row.get('account','1'))),'muted',True));self.recent_layout.addWidget(c,1)
+            path=Path(row['path']);key=str(row.get('song',''));name=path.name
+            if len(key)==64 and all(ch in '0123456789abcdef' for ch in key):
+                try:name=Path(json.loads((SongLibrary().directory/(key+'.json')).read_text(encoding='utf-8')).get('filename') or name).stem
+                except (OSError,ValueError,TypeError):pass
+            account=account_name(SETTINGS,str(row.get('account','1')))
+            for sep in (' — ',' - '):
+                if name.startswith(account+sep):name=name[len(account+sep):];break
+            title=btn(name,'quiet',lambda _=False,p=path:QDesktopServices.openUrl(QUrl.fromLocalFile(str(p))))
+            title.setToolTip(name+'\n'+str(path));title.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);cl.addWidget(title)
+            meta=horizontal(space=5);avatar=account_avatar(str(row.get('account','1')),account);avatar.setFixedSize(23,23);avatar.setStyleSheet(avatar.styleSheet().replace('19px','12px').replace('13px','7px'));meta.addWidget(avatar)
+            tag=label(account,'accountTag');tag.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);tag.setToolTip(account);meta.addWidget(tag,1)
+            created=QDateTime.fromSecsSinceEpoch(int(row.get('created') or 0)).toString('dd.MM, HH:mm');meta.addWidget(label(created,'muted'));cl.addLayout(meta);self.recent_layout.addWidget(c,1)
 
     def save_export_mode(self,enabled):
         SETTINGS['auto_export']=bool(enabled);save_settings(SETTINGS)
@@ -1458,13 +1470,14 @@ class MainWindow(QMainWindow):
         self.export_rows=[];self.export_selected=set();self.export_cards={}
         self.batch_delivery=label('Время последней партии','muted',True);rl.addWidget(self.batch_delivery)
         filters=horizontal(space=8)
-        self.export_search=QLineEdit();self.export_search.setPlaceholderText('Поиск песни или файла');filters.addWidget(self.export_search,1)
+        self.export_search=QLineEdit();self.export_search.setPlaceholderText('Найти ролик');self.export_search.setClearButtonEnabled(True);self.export_search.addAction(icon('search'),QLineEdit.LeadingPosition);filters.addWidget(self.export_search,1)
         self.export_filter=QComboBox();self.export_filter.addItem('Все аккаунты','')
         for account in ('1','2','3','4'):self.export_filter.addItem(account_name(SETTINGS,account),account)
-        filters.addWidget(self.export_filter);rl.addLayout(filters)
+        self.export_filter.setParent(review);self.export_filter.hide();filters.addWidget(FilterMenuButton(self.export_filter,'Аккаунт'))
+        filters.addWidget(btn('Сбросить','quiet',self.reset_export_filters));rl.addLayout(filters)
         options=horizontal(space=8)
         self.export_state=QComboBox();self.export_state.addItem('Все ролики','');self.export_state.addItem('К отправке','ready');self.export_state.addItem('Отправленные','sent');self.export_state.addItem('Проверить отправку','pending')
-        options.addWidget(self.export_state,1);options.addWidget(btn('Обновить','secondary',self.refresh_export_list));rl.addLayout(options)
+        self.export_state.setParent(review);self.export_state.hide();options.addWidget(filter_chips(self.export_state),1);options.addWidget(btn('Обновить','quiet',self.refresh_export_list));rl.addLayout(options)
         archive=horizontal(space=8);self.export_archive=QCheckBox('Показать архив');archive.addWidget(self.export_archive,1)
         archive.addWidget(btn('Очистить список','secondary',self.clear_export_list));rl.addLayout(archive)
         self.export_count=label('','muted',True);rl.addWidget(self.export_count)
@@ -1481,6 +1494,9 @@ class MainWindow(QMainWindow):
             root=export_root(SETTINGS);root.mkdir(parents=True,exist_ok=True)
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(root)))
         except OSError as exc:QMessageBox.warning(self,'Папка экспорта',str(exc))
+
+    def reset_export_filters(self):
+        self.export_search.clear();self.export_filter.setCurrentIndex(0);self.export_state.setCurrentIndex(0);self.export_archive.setChecked(False)
 
     def refresh_export_list(self):
         from telegram_delivery import history_db
@@ -1718,8 +1734,7 @@ class MainWindow(QMainWindow):
         for title in w.findChildren(TitleBar):title.hide()
         scroll=QScrollArea();scroll.setObjectName('workspaceScroll');scroll.viewport().setObjectName('workspaceViewport');scroll.setWidgetResizable(True);scroll.setWidget(w)
         self.pages.removeWidget(old);self.pages.insertWidget(index,scroll);old.deleteLater()
-        w.setObjectName('embeddedPage')
-        for shell in w.findChildren(QFrame,'windowShell'):shell.setObjectName('editorShell')
+        flatten_workspace(w)
         if not isinstance(w,ManualSongDialog):w.rejected.connect(lambda:QTimer.singleShot(0,w.show))
         w.show();return w
 
@@ -1735,7 +1750,7 @@ class MainWindow(QMainWindow):
         w=ManualSongDialog(self,audio);self.manual_page=w
         w.accepted.connect(self.manual_saved)
         w.rejected.connect(self.manual_saved)
-        self.embed(5,w);self.pages.setCurrentIndex(5);self.breadcrumb.setText('Субтитры')
+        self.embed(5,w);transition_to(self.pages,5);self.breadcrumb.setText('Субтитры')
         for i,b in self.nav.items():b.setChecked(i==5)
 
     def manual_saved(self):
@@ -1897,8 +1912,7 @@ class MainWindow(QMainWindow):
         if index==9:
             for i,a in enumerate(('1','2','3','4')):self.tg_account.setItemText(i,account_name(SETTINGS,a))
             self.telegram_preview();self.refresh_export_list()
-        self.pages.setCurrentIndex(index)
-        if previous!=index and index in (0,1,2,3,4,8,9) and self.isVisible():fade_page(self.pages.currentWidget())
+        transition_to(self.pages,index)
         self.breadcrumb.setText(self.TITLES[index])
         for i,b in self.nav.items():b.setChecked(i==index)
         if index==0:self.refresh_dashboard()

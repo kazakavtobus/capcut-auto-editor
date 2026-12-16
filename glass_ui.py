@@ -348,9 +348,9 @@ class FilterMenuButton(AnimatedButton):
         super().__init__();self.combo=combo;self.title=title
         self.setObjectName('filterChip');self.setCursor(Qt.PointingHandCursor)
         self.clicked.connect(self.open_choices)
-        combo.currentIndexChanged.connect(self.sync);self.sync()
+        combo.currentIndexChanged.connect(self.sync);combo.model().dataChanged.connect(self.sync);self.sync()
     def sync(self,*_):
-        self.setText(self.combo.currentText()+'  ▾')
+        self.setText(self.combo.currentText()+'  ˅')
         self.setProperty('filtered',self.combo.currentIndex()>0);self.style().unpolish(self);self.style().polish(self)
         self.setToolTip(self.title);self.setAccessibleName(self.title+': '+self.combo.currentText())
     def open_choices(self):

@@ -96,7 +96,7 @@ class VisualTests(unittest.TestCase):
             for width,height in ((820,620),(1150,760),(1536,900)):
                 w.resize(width,height);self.settle()
                 self.assertEqual(w.width(),width)
-                w.change_page(0);QTest.qWait(170);self.settle()
+                w.change_page(0);QTest.qWait(310);self.settle()
                 self.assertTrue(all(QRawFont.fromFont(w.account_titles['1'].font()).glyphIndexesForString('Ночной Хулиган 0123')))
                 # Read and inspect real drawn digits, not just the backing number.
                 for account in ('1','2','3','4'):
@@ -116,7 +116,7 @@ class VisualTests(unittest.TestCase):
                 w.set_account_visible('3',True);self.assertEqual(w.selected_counts()['3'],2);w.counts['3'].setValue(0)
                 self.assertIn('2',w.build_btn.text());w.counts['1'].minus.click()
                 for page in (0,3,4,5,6,7,8,9,1,2):
-                    w.change_page(page);QTest.qWait(170);self.settle()
+                    w.change_page(page);QTest.qWait(310);self.settle()
                     self.assertEqual(w.pages.currentIndex(),page)
                     self.assertTrue(w.pages.currentWidget().isVisible())
                     img=w.grab();self.assertTrue(img.save(str(self.out/f'{theme}-{width}-{page}.png')))
@@ -166,7 +166,7 @@ class VisualTests(unittest.TestCase):
                         self.assertEqual(grid.count(),0);self.assertTrue(w.media_page.empty.isVisible())
                         w.media_page.search.clear();self.settle()
                     if page==5:
-                        editor=w.subtitle_page;hits=[];editor.space_playback.action=lambda:hits.append(1)
+                        editor=w.subtitle_page;self.assertEqual(editor.objectName(),'embeddedPage');self.assertEqual(type(editor.table).__name__,'PhraseTable');hits=[];editor.space_playback.action=lambda:hits.append(1)
                         editor.table.setFocus();self.settle();QTest.keyClick(editor.table,Qt.Key_Space);self.assertEqual(hits,[1])
                     if page==1:
                         w.model.showPopup();self.settle()

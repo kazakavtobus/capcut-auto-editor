@@ -397,12 +397,13 @@ class SongsPage(QWidget):
         self.search=QLineEdit();self.search.setPlaceholderText('Найти песню');self.search.setClearButtonEnabled(True);self.search.addAction(icon('search'),QLineEdit.LeadingPosition)
         filters=QHBoxLayout();filters.addWidget(self.search,1);self.song_state=QComboBox(self);self.song_state.addItems(['Все','Проверено','Черновики','Без текста']);self.song_state.hide();filters.addWidget(FilterMenuButton(self.song_state,'Статус песни'))
         self.song_sort=QComboBox(self);self.song_sort.addItems(['Недавние','По названию','Больше проектов']);self.song_sort.hide();filters.addWidget(FilterMenuButton(self.song_sort,'Сортировка'));l.addLayout(filters)
-        self.list=QListWidget();self.list.setObjectName('songList');self.list.viewport().setObjectName('workspaceViewport');self.list.setSpacing(6);l.addWidget(self.list,1)
+        self.list=QListWidget();self.list.setMouseTracking(True);self.list.setObjectName('songList');self.list.viewport().setObjectName('workspaceViewport');self.list.setSpacing(6);l.addWidget(self.list,1)
         self.empty=label('Добавь песню или создай первый проект — текст появится здесь.','muted');self.empty.setWordWrap(True);l.addWidget(self.empty)
         h=QHBoxLayout();h.addStretch()
         more=button('',self.song_menu,glyph='more');more.setFixedWidth(42);more.setToolTip('Действия с песней');h.addWidget(more)
         h.addWidget(button('Редактировать текст',self.edit,False,'captions'));h.addWidget(button('Выбрать для монтажа',self.use,True))
         l.addLayout(h);self.search.textChanged.connect(self.refresh);self.list.itemDoubleClicked.connect(lambda _:self.use());self.list.itemSelectionChanged.connect(self.highlight)
+        self.list.itemEntered.connect(self.song_hover);self.list.viewportEntered.connect(lambda:self.song_hover(None))
         self.list.setContextMenuPolicy(Qt.CustomContextMenu);self.list.customContextMenuRequested.connect(self.song_context);self.song_state.currentIndexChanged.connect(self.refresh);self.song_sort.currentIndexChanged.connect(self.refresh);self.refresh()
     def song_context(self,pos):
         item=self.list.itemAt(pos)
@@ -446,6 +447,13 @@ class SongsPage(QWidget):
             row.setAttribute(Qt.WA_TransparentForMouseEvents,True)
             self.list.addItem(item);self.list.setItemWidget(item,row)
         self.empty.setVisible(not self.entries)
+    def song_hover(self,item):
+        old=getattr(self,'hovered_song',None)
+        if old is not None:
+            try:old.hover_to(0)
+            except RuntimeError:pass
+        self.hovered_song=self.list.itemWidget(item) if item else None
+        if self.hovered_song:self.hovered_song.hover_to(1)
     def highlight(self):
         for i in range(self.list.count()):
             item=self.list.item(i);w=self.list.itemWidget(item)
