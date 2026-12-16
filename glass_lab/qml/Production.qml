@@ -14,7 +14,7 @@ Window {
     color: "#0b0b10"
     flags: Qt.Window | Qt.FramelessWindowHint
     title: "TikTok Factory · Glass Integration"
-    onClosing: function(event) { event.accepted=windowBridge.canClose(); if(event.accepted) Qt.quit() }
+    onClosing: function(event) { event.accepted=windowBridge.canClose(); if(event.accepted && captionPage.dirty){event.accepted=false;win.notice="Сохрани или сбрось изменения субтитров."} if(event.accepted) Qt.quit() }
     Connections { target:windowBridge; function onError(message) { win.notice=message } }
     property bool motionEnabled: true
     property bool maximized: visibility === Window.Maximized
@@ -698,21 +698,137 @@ Window {
                     }
                     RowLayout { Layout.fillWidth:true; Item { Layout.fillWidth:true }
                         QuietButton { text:"Выбрать для монтажа";enabled:songsPage.selectedSong>=0&&songsPage.selectedSong<songsPage.tracks.length;onClicked:{windowBridge.useSong(songsPage.tracks[songsPage.selectedSong][3]);win.activeTab=0} }
-                        QuietButton { text:"Редактировать текст";enabled:songsPage.selectedSong>=0&&songsPage.selectedSong<songsPage.tracks.length;prominent:true;onClicked:windowBridge.editSong(songsPage.tracks[songsPage.selectedSong][3]) }
+                        QuietButton { text:"Редактировать текст";enabled:songsPage.selectedSong>=0&&songsPage.selectedSong<songsPage.tracks.length;prominent:true;onClicked:captionPage.load(songsPage.tracks[songsPage.selectedSong][3]) }
                     }
                 }
                 WorkspacePage {
-                    tab:3;objectName:"page3"
-                    Heading { title:"Редактор субтитров";detail:"Проверенные тексты, таймлайн и предпросмотр";actionText:"Открыть редактор";onAction:windowBridge.openNative(5) }
-                    GlassPanel {
-                        Layout.fillWidth:true;Layout.preferredHeight:150;corner:22;opticalEnabled:false
-                        ColumnLayout { anchors.fill:parent;anchors.margins:18;spacing:10
-                            Copy { text:"Рабочий редактор";font.pixelSize:22;font.weight:Font.DemiBold }
-                            Copy { text:"В интеграционной сборке редактор открывается в существующем рабочем окне.";Layout.fillWidth:true;wrapMode:Text.WordWrap;color:win.ink.muted }
-                            QuietButton { text:"Открыть библиотеку песен";onClicked:win.activeTab=2 }
+                    id:captionPage;tab:3;objectName:"page3"
+                    property int selectedPhrase:0
+                    readonly property real cursor:win.playhead
+                    property string songKey:""
+                    property string title:"Выбери песню в библиотеке"
+                    property real duration:0
+                    property bool dirty:false
+                    function load(key) {
+                        if(dirty) { win.notice="Сначала сохрани текущие правки или нажми «Сбросить»."; return }
+                        const record=windowBridge.loadCaptions(key)
+                        if(!record.key)return
+                        songKey=record.key; title=record.title; duration=record.duration; phrases.clear()
+                        for(let row of record.rows)phrases.append(row)
+                        selectedPhrase=0;dirty=false;win.activeTab=3
+                    }
+                    function save() {
+                        if(!songKey)return
+                        const rows=[]
+                        for(let i=0;i<phrases.count;i++){let p=phrases.get(i);rows.push({start:p.start,end:p.end,phrase:p.phrase})}
+                        if(windowBridge.saveCaptions(songKey,rows)){dirty=false;win.notice="Проверенный текст сохранён."}
+                    }
+                    Heading { title:"Редактор субтитров";detail:captionPage.title;actionText:captionPage.songKey?"Сохранить":"";onAction:captionPage.save() }
+                    RowLayout { Layout.fillWidth:true
+                        QuietButton { text:"Выбрать песню";onClicked:win.activeTab=2 }
+                        QuietButton { text:"Сбросить";enabled:captionPage.dirty;onClicked:{captionPage.dirty=false;captionPage.load(captionPage.songKey)} }
+                        QuietButton { text:"Расширенный редактор";enabled:!!captionPage.songKey&&!captionPage.dirty;onClicked:windowBridge.editSong(captionPage.songKey) }
+                    }
+                    ListModel { id:phrases }
+                    RowLayout {
+                        Layout.fillWidth:true;Layout.fillHeight:true;spacing:16
+                        ColumnLayout {
+                            Layout.fillWidth:true;Layout.fillHeight:true;spacing:8
+                            RowLayout { Layout.fillWidth:true
+                                Copy { text:"Тайминг";font.pixelSize:14;color:win.ink.muted;Layout.preferredWidth:180 }
+                                Copy { text:"Текст фразы";font.pixelSize:14;color:win.ink.muted;Layout.fillWidth:true }
+                            }
+                            Flickable {
+                                Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:phraseRows.height
+                                ScrollBar.vertical:ScrollBar {}
+                                Column {
+                                    id:phraseRows;width:parent.width-6;spacing:6
+                                    Repeater {
+                                        model:phrases
+                                        delegate:Rectangle {
+                                            id:phraseRow
+                                            required property int index; required property string start;required property string end;required property string phrase
+                                            width:parent.width;height:48;radius:12
+                                            color:captionPage.selectedPhrase===index?"#3b7651ad":"#0cffffff"
+                                            border.color:captionPage.selectedPhrase===index?"#77bda0eb":"#18ffffff"
+                                            Behavior on color { ColorAnimation { duration:180 } }
+                                            RowLayout {
+                                                anchors.fill:parent;anchors.margins:5;spacing:5
+                                                CaptionField { text:phraseRow.start;Layout.preferredWidth:85;Layout.fillHeight:true;onActiveFocusChanged:if(activeFocus)captionPage.selectedPhrase=phraseRow.index;onEditingFinished:{if(text!==phraseRow.start){phrases.setProperty(phraseRow.index,"start",text);captionPage.dirty=true}} }
+                                                CaptionField { text:phraseRow.end;Layout.preferredWidth:85;Layout.fillHeight:true;onActiveFocusChanged:if(activeFocus)captionPage.selectedPhrase=phraseRow.index;onEditingFinished:{if(text!==phraseRow.end){phrases.setProperty(phraseRow.index,"end",text);captionPage.dirty=true}} }
+                                                CaptionField { text:phraseRow.phrase;Layout.fillWidth:true;Layout.fillHeight:true;onActiveFocusChanged:if(activeFocus)captionPage.selectedPhrase=phraseRow.index;onEditingFinished:{if(text!==phraseRow.phrase){phrases.setProperty(phraseRow.index,"phrase",text);captionPage.dirty=true}} }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth:true
+                                QuietButton { text:"＋ Фраза";enabled:!!captionPage.songKey;onClicked:{let a=phrases.count?Number(phrases.get(phrases.count-1).end):0;if(!isFinite(a)||a>=captionPage.duration){win.notice="Нет свободного времени для фразы.";return}phrases.append({start:a.toFixed(3),end:Math.min(captionPage.duration,a+1).toFixed(3),phrase:"Новая фраза"});captionPage.selectedPhrase=phrases.count-1;captionPage.dirty=true} }
+                                QuietButton { text:"Удалить";enabled:phrases.count>0;onClicked:{phrases.remove(captionPage.selectedPhrase);captionPage.selectedPhrase=Math.max(0,Math.min(captionPage.selectedPhrase,phrases.count-1));captionPage.dirty=true} }
+                                Item { Layout.fillWidth:true }
+                            }
+                        }
+                        GlassPanel {
+                            Layout.preferredWidth:workspace.width<900?192:230;Layout.fillHeight:true;corner:20;opticalEnabled:false
+                            ColumnLayout {
+                                anchors.fill:parent;anchors.margins:12;spacing:9
+                                Copy { text:"Предпросмотр";font.pixelSize:15;font.weight:Font.DemiBold;Layout.fillWidth:true }
+                                Item {
+                                    id:portraitSlot
+                                    Layout.fillWidth:true;Layout.fillHeight:true
+                                    SampleArt {
+                                        objectName:"portraitPreview"
+                                        anchors.centerIn:parent
+                                        width:Math.max(1,Math.min(parent.width,parent.height*9/16))
+                                        height:width*16/9
+                                        radius:13;imageUrl:(win.live.media||[]).length?win.live.media[0].image:""
+                                        Copy { anchors.centerIn:parent;width:parent.width-20;text:captionPage.selectedPhrase<phrases.count?phrases.get(captionPage.selectedPhrase).phrase:"";font.pixelSize:Math.min(20,parent.width/9);font.weight:Font.Bold;wrapMode:Text.WordWrap;horizontalAlignment:Text.AlignHCenter;style:Text.Outline;styleColor:"#18121e" }
+                                    }
+                                }
+                                QuietButton { text:win.playing?"Ⅱ  Пауза":"▶  Слушать";enabled:!!captionPage.songKey;Layout.fillWidth:true;onClicked:windowBridge.togglePlay() }
+                            }
                         }
                     }
-                    Item { Layout.fillHeight:true }
+                    GlassPanel {
+                        Layout.fillWidth:true;Layout.preferredHeight:124;corner:18;opticalEnabled:false
+                        ColumnLayout {
+                            anchors.fill:parent;anchors.margins:12;spacing:7
+                            RowLayout { Layout.fillWidth:true;Copy { text:"Таймлайн";font.pixelSize:14;font.weight:Font.DemiBold }
+Item { Layout.fillWidth:true }
+Copy { text:(captionPage.cursor*captionPage.duration).toFixed(1)+" / "+captionPage.duration.toFixed(1)+" с";font.pixelSize:13;color:win.ink.muted } }
+                            Item {
+                                id:timeline;Layout.fillWidth:true;Layout.fillHeight:true
+                                Row {
+                                    anchors.fill:parent;spacing:3
+                                    Repeater {
+                                        model:Math.max(1,phrases.count)
+                                        delegate:Rectangle {
+                                            required property int index
+                                            width:Math.max(1,(timeline.width-3*(phrases.count-1))/Math.max(1,phrases.count));height:34;radius:7
+                                            color:captionPage.selectedPhrase===index?"#966ccf":"#5f466e"
+                                            Copy { anchors.centerIn:parent;width:parent.width-8;text:index<phrases.count?phrases.get(index).phrase:"";font.pixelSize:11;horizontalAlignment:Text.AlignHCenter }
+                                            TapHandler { onTapped:{captionPage.selectedPhrase=index;if(phrases.count&&captionPage.duration>0)windowBridge.seek(Number(phrases.get(index).start)/captionPage.duration)} }
+                                        }
+                                    }
+                                }
+                                Rectangle { x:Math.min(timeline.width-2,timeline.width*captionPage.cursor);width:2;height:timeline.height;radius:1;color:"#e9d8ff";Behavior on x { NumberAnimation { duration:100 } } }
+                                Slider {
+                                    id: scrubber
+                                    anchors.bottom:parent.bottom;width:parent.width;height:22;from:0;to:1;value:captionPage.cursor;onMoved:windowBridge.seek(value)
+                                    background:Rectangle {
+                                        x:scrubber.leftPadding;y:scrubber.topPadding+(scrubber.availableHeight-height)/2
+                                        width:scrubber.availableWidth;height:4;radius:2;color:"#35ffffff"
+                                        Rectangle { width:parent.width*scrubber.visualPosition;height:parent.height;radius:2;color:"#aa78ef" }
+                                    }
+                                    handle:Rectangle {
+                                        x:scrubber.leftPadding+scrubber.visualPosition*(scrubber.availableWidth-width);y:scrubber.topPadding+(scrubber.availableHeight-height)/2
+                                        width:13;height:13;radius:7;color:scrubber.pressed?"#ffffff":"#c7a2ff";border.color:"#e1caff"
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 WorkspacePage {
                     tab:4;objectName:"page4"

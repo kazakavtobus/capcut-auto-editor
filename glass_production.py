@@ -4,6 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import Slot,Signal,Property,QTimer,QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QMessageBox
 from glass_lab.run import WindowBridge
 from studio_media import MediaLibrary
 from song_library import SongLibrary
@@ -95,6 +96,40 @@ class ProductionBridge(WindowBridge):
         path=self.library().find_song(key)
         if not path:self.error.emit('Аудиофайл отсутствует. Добавь его заново.');return
         self.native.set_audio(str(path));self.tick()
+    @Slot(str,result='QVariantMap')
+    def loadCaptions(self,key):
+        if self.native.busy():return {}
+        path=self.library().find_song(key)
+        if not path:
+            self.error.emit('Аудиофайл отсутствует.');return {}
+        try:
+            from builder import media_info
+            record=SongLibrary().load(path) or {}
+            duration=media_info(path,'audio')['duration']/1e6
+            self.native.set_audio(str(path))
+            return {'key':key,'title':Path(record.get('filename') or path.name).stem,'duration':duration,
+                    'verified':bool(record.get('verified')),
+                    'rows':[{'start':f'{a/1e6:.3f}','end':f'{b/1e6:.3f}','phrase':text} for a,b,text in record.get('rows',[])]}
+        except Exception as exc:
+            self.error.emit('Не удалось открыть субтитры: '+str(exc));return {}
+    @Slot(str,'QVariantList',result=bool)
+    def saveCaptions(self,key,items):
+        if self.native.busy():return False
+        path=self.library().find_song(key)
+        if not path:self.error.emit('Аудиофайл отсутствует.');return False
+        try:
+            from builder import media_info
+            from manual_lyrics import validate_manual_rows
+            duration=media_info(path,'audio')['duration']
+            values=[(round(float(str(x['start']).replace(',','.'))*1e6),round(float(str(x['end']).replace(',','.'))*1e6),x['phrase']) for x in items]
+            rows=validate_manual_rows(values,duration)
+            if QMessageBox.question(self.native,'Сохранить проверенный текст?','Ты проверил слова и таймкоды? Этот текст будет использоваться во всех следующих роликах с этой песней.')!=QMessageBox.Yes:return False
+            record=SongLibrary().load(path) or {}
+            SongLibrary().save(path,rows,verified=True,source='manual-library',display_name=record.get('filename') or path.name)
+            self.refresh()
+            return True
+        except Exception as exc:
+            self.error.emit('Проверь субтитры: '+str(exc));return False
     @Slot(str)
     def editSong(self,key):
         if self.native.busy():return
@@ -167,3 +202,38 @@ def start_glass(native,settings):
     window=engine.rootObjects()[0]
     bridge.attach(window)
     return engine,bridge,window
+
+def smoke_glass(app,engine,bridge,window):
+    """Check actual packaged production shell against an isolated empty profile."""
+    import os
+    result=Path(os.environ['STUDIO_GLASS_SMOKE_RESULT'])
+    report={'ok':False,'tabs':[]}
+    def finish():
+        result.parent.mkdir(parents=True,exist_ok=True)
+        result.write_text(json.dumps(report,ensure_ascii=False),encoding='utf-8')
+        app.exit(0 if report['ok'] else 73)
+    def check(index):
+        try:
+            if index==0:
+                assert len(bridge.state.get('accounts',[]))==4
+                assert bridge.state.get('songs')==[]
+                assert bridge.state.get('projects')==[]
+                assert bridge.state.get('media')==[]
+                assert not bridge.state.get('deliveries')
+            if index==9:
+                report['ok']=True;finish();return
+            window.setProperty('activeTab',index)
+            QTimer.singleShot(500,lambda:grab(index))
+        except Exception as exc:
+            report['error']=str(exc);finish()
+    def grab(index):
+        try:
+            image=window.grabWindow()
+            if image.isNull():raise RuntimeError('Empty Glass screenshot')
+            if not image.save(str(result.parent/f'glass-{index}.png')):raise RuntimeError('Cannot save screenshot')
+            report['tabs'].append(index)
+            check(index+1)
+        except Exception as exc:
+            report['error']=str(exc);finish()
+    QTimer.singleShot(600,lambda:check(0))
+    return app.exec()

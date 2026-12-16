@@ -2245,8 +2245,12 @@ def main():
         try:
             from glass_production import start_glass
             glass_engine,glass_bridge,glass_window=start_glass(window,SETTINGS)
+            if '--self-test-glass' in sys.argv:
+                from glass_production import smoke_glass
+                return smoke_glass(app,glass_engine,glass_bridge,glass_window)
         except Exception as exc:
             report_exception(exc,'Glass integration startup')
+            if '--self-test-glass' in sys.argv:return 73
             QMessageBox.warning(window,'Glass Factory','Не удалось запустить Glass. Открываю рабочий интерфейс: '+str(exc))
             window.show()
     return app.exec()
