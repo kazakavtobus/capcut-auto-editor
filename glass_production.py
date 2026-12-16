@@ -4,7 +4,8 @@ from pathlib import Path
 from PySide6.QtCore import Slot,Signal,Property,QTimer,QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QMessageBox, QApplication
+from datetime import datetime
 from glass_lab.run import WindowBridge
 from studio_media import MediaLibrary
 from song_library import SongLibrary
@@ -22,6 +23,7 @@ class ProductionBridge(WindowBridge):
         self._status='Glass · интеграционная сборка'
         self._busy=False
         self._visible=False
+        self._show_archive=False
         self.refresh()
         self.timer=QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -54,7 +56,7 @@ class ProductionBridge(WindowBridge):
             for row in projects:
                 path=Path(row['path']);title=titles.get(row.get('song'),path.name)
                 name=account_name(self.settings,str(row['account']))
-                rows.append([title,name,'Готово' if receipt(path) else 'Без экспорта',str(path)])
+                rows.append([title,name,'Готово' if receipt(path) else 'Без экспорта' if path.is_dir() else 'Нет папки',str(path)])
                 if len(recent)<3:
                     try:
                         seq=json.loads(row.get('sequence') or '[]')
@@ -62,7 +64,10 @@ class ProductionBridge(WindowBridge):
                     except (ValueError,TypeError):image=''
                     recent.append({'name':title,'account':name,'path':str(path),'image':QUrl.fromLocalFile(image).toString() if image else ''})
             self.native.refresh_export_list()
-            deliveries={r['path']:{'name':r['song'],'account':account_name(self.settings,r['account']),'state':r['delivery_state']} for r in self.native.export_rows}
+            cutoff=float(self.settings.get('export_clear_before',0))
+            deliveries={r['path']:{'name':r['song'],'account':account_name(self.settings,r['account']),'state':r['delivery_state'],
+                'date':datetime.fromtimestamp(r['exported_at']).strftime('%d.%m.%Y %H:%M')} for r in self.native.export_rows
+                if self._show_archive or r['exported_at']>cutoff}
             self.update(dict(accounts=[account_name(self.settings,a) for a in ('1','2','3','4')],
                 counts=[self.native.counts[a].value() for a in ('1','2','3','4')],
                 hidden=[a in self.native.hidden_accounts for a in ('1','2','3','4')],
@@ -70,7 +75,7 @@ class ProductionBridge(WindowBridge):
                 automatic=self.settings.get('delivery_mode')=='auto',
                 metrics=[sum(r['enabled'] for r in clips),len(songs),len(projects)],
                 media=[{'name':r['name'],'image':QUrl.fromLocalFile(r['preview']).toString(),'duration':round(r['duration_us']/1e6,1),'enabled':bool(r['enabled']),'id':r['id']} for r in reversed(clips)],
-                projects=rows,recent=recent,songs=songs,deliveries=deliveries))
+                projects=rows,recent=recent,songs=songs,deliveries=deliveries,showArchive=self._show_archive))
         except Exception as exc:self.error.emit('Ошибка обновления данных: '+str(exc))
     def tick(self):
         n=self.native
@@ -78,6 +83,7 @@ class ProductionBridge(WindowBridge):
         visible=n.isVisible()
         self.update(dict(busy=busy,progress=n.progress.value() if n.progress.maximum()>0 else -1,task=n.task_summary.text(),
                          deliveryTask=n.tg_batch_status.text(),title=n.drop.title.text(),clock=n.drop.sub.text(),
+                         batchTask=n.batch_tasks.text(),log=n.log.toPlainText()[-24000:],canRetry=bool(n.retry_export_paths),
                          playing=n.drop.play.text()=='Ⅱ',fraction=n.drop.wave.fraction,peaks=list(n.drop.wave.peaks),hasAudio=bool(n.audio)))
         if (self._busy and not busy) or (self._visible and not visible):self.refresh()
         self._busy=busy;self._visible=visible
@@ -164,10 +170,63 @@ class ProductionBridge(WindowBridge):
     def openProject(self,path):
         if any(r[3]==path for r in self._data.get('projects',[])) and Path(path).is_dir():
             QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+    def _media_page(self):
+        if self.native.media_page is None:
+            self.native.change_page(3)
+        return self.native.media_page
+    @Slot(bool)
+    def importMedia(self,folder):
+        if self.native.busy():return
+        page=self._media_page()
+        if folder:page.pick_folder()
+        else:page.pick()
+        self.tick()
+    @Slot(str)
+    def previewClip(self,key):
+        row=next((r for r in self.library().clips() if r['id']==key),None)
+        if row and Path(row['path']).is_file():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(row['path']))
+        else:self.error.emit('Файл фрагмента отсутствует.')
+    @Slot(str)
+    def renderProject(self,path):
+        if self.native.busy():return
+        if not any(r[3]==path for r in self._data.get('projects',[])) or not Path(path).is_dir():
+            self.error.emit('Папка проекта недоступна.');return
+        self.native.begin_export([path])
+        self.tick()
+    @Slot(str)
+    def openVideo(self,path):
+        if not any(r[3]==path for r in self._data.get('projects',[])):return
+        row=receipt(Path(path))
+        if row and Path(row['path']).is_file():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(row['path']))
+        else:self.error.emit('Готовое видео отсутствует.')
+    @Slot()
+    def retryExport(self):
+        self.native.retry_export()
+        self.tick()
+    @Slot()
+    def openLogs(self):self.native.open_logs()
+    @Slot()
+    def copyLog(self):QApplication.clipboard().setText(self.native.log.toPlainText())
+    @Slot()
+    def openExportFolder(self):self.native.open_export_folder()
+    @Slot(bool)
+    def showArchive(self,value):
+        if self.native.busy():return
+        self._show_archive=value
+        self.refresh()
+    @Slot()
+    def clearExports(self):
+        if self.native.busy():return
+        self.native.clear_export_list()
+        self._show_archive=False
+        self.refresh()
     @Slot(str,bool)
     def enableClip(self,key,value):
         if self.native.busy():return
-        self.library().enabled(key,value);self.refresh()
+        if any(r['id']==key for r in self.library().clips()):
+            self.library().enabled(key,value);self.refresh()
     @Slot(int)
     def deliveryMode(self,index):
         if self.native.busy():return
@@ -177,7 +236,7 @@ class ProductionBridge(WindowBridge):
     def send(self,paths):
         if self.native.busy():return
         self.native.refresh_export_list()
-        ready={r['path'] for r in self.native.export_rows if r['delivery_state']=='ready'}
+        ready={r['path'] for r in self.native.export_rows if r['delivery_state']=='ready' and r['path'] in self._data.get('deliveries',{})}
         self.native.export_selected=set(paths)&ready
         self.native.send_export_selection()
     @Slot(result=bool)

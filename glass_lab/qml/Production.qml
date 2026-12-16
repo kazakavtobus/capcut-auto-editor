@@ -638,12 +638,14 @@ Window {
 
                 WorkspacePage {
                     id:mediaPage; tab:1; objectName:"page1"
-                    property int chosen:-1
+                    property string chosen:""
                     property var clips:win.live.media||[]
-                    Heading { title:"Медиатека"; detail:"Фрагменты для новых роликов"; actionText:"＋ Добавить"; onAction:windowBridge.openNative(3) }
+                    readonly property var selectedClip:clips.find(x=>x.id===chosen)
+                    Heading { title:"Медиатека"; detail:"Фрагменты для новых роликов"; actionText:"＋ Добавить"; onAction:windowBridge.importMedia(false) }
                     RowLayout {
                         Layout.fillWidth:true
                         SearchBox { id:mediaSearch; Layout.fillWidth:true; placeholderText:"Найти фрагмент" }
+                        QuietButton { text:"Папка";enabled:!win.live.busy;onClicked:windowBridge.importMedia(true) }
                         QuietButton { text:mediaOrder.current?"Сначала старые":"Сначала новые"; onClicked:mediaOrder.current=1-mediaOrder.current }
                     }
                     FilterBar { id:mediaOrder; visible:false; options:["Новые","Старые"] }
@@ -660,14 +662,21 @@ Window {
                                     visible: modelData.name.toLowerCase().indexOf(mediaSearch.text.toLowerCase())>=0
                                     Layout.fillWidth:true; Layout.preferredHeight:mediaGrid.columns===4?174:185
                                     SampleArt { id:thumb; width:parent.width; height:parent.height-43; imageUrl:modelData.image }
-                                    Rectangle { anchors.fill:thumb; radius:15; color:"transparent"; border.width:mediaPage.chosen===index?2:1; border.color:mediaPage.chosen===index?"#b998ee":"#29ffffff" }
+                                    Rectangle { anchors.fill:thumb; radius:15; color:"transparent"; border.width:mediaPage.chosen===modelData.id?2:1; border.color:mediaPage.chosen===modelData.id?"#b998ee":"#29ffffff" }
                                     Rectangle { anchors.right:thumb.right;anchors.bottom:thumb.bottom;anchors.margins:8;width:49;height:25;radius:8;color:"#a015111d";Copy { anchors.centerIn:parent;text:String(modelData.duration)+" с";font.pixelSize:12 } }
                                     Copy { y:thumb.height+8; width:parent.width; text:modelData.name; font.pixelSize:15;font.weight:Font.DemiBold }
                                     Copy { y:thumb.height+28; text:modelData.enabled?"Активен":"Отключён"; color:win.ink.muted;font.pixelSize:12 }
-                                    TapHandler { onTapped:mediaPage.chosen=index; onDoubleTapped:windowBridge.enableClip(modelData.id,!modelData.enabled) }
+                                    TapHandler { onTapped:mediaPage.chosen=modelData.id; onDoubleTapped:windowBridge.enableClip(modelData.id,!modelData.enabled) }
                                 }
                             }
                         }
+                    }
+                    RowLayout {
+                        Layout.fillWidth:true
+                        QuietButton { text:"Предпросмотр";enabled:!!mediaPage.selectedClip;onClicked:windowBridge.previewClip(mediaPage.chosen) }
+                        QuietButton { text:mediaPage.selectedClip&&mediaPage.selectedClip.enabled?"Исключить":"Включить";enabled:!!mediaPage.selectedClip&&!win.live.busy;onClicked:windowBridge.enableClip(mediaPage.chosen,!mediaPage.selectedClip.enabled) }
+                        Item { Layout.fillWidth:true }
+                        QuietButton { text:"Управление исходниками";enabled:!win.live.busy;onClicked:windowBridge.openNative(3) }
                     }
                 }
                 WorkspacePage {
@@ -860,13 +869,14 @@ QuietButton { text:"Заменить шрифт";onClicked:windowBridge.openNati
                 }
                 WorkspacePage {
                     id:projectsPage;tab:5;objectName:"page5"
-                    property int picked:-1
+                    property string picked:""
                     property var projects:win.live.projects||[]
+                    readonly property var selectedProject:projects.find(x=>x[3]===picked)
                     Heading { title:"Проекты";detail:"История монтажа и готовые видео" }
                     RowLayout {
                         Layout.fillWidth:true;spacing:10
                         Repeater {
-                            model:[[String(projectsPage.projects.length),"Всего проектов"],[String(projectsPage.projects.filter(x=>x[2]==="Готово").length),"Видео готово"],[String(projectsPage.projects.filter(x=>x[2]!=="Готово").length),"Без экспорта"]]
+                            model:[[String(projectsPage.projects.length),"Всего проектов"],[String(projectsPage.projects.filter(x=>x[2]==="Готово").length),"Видео готово"],[String(projectsPage.projects.filter(x=>x[2]==="Без экспорта").length),"Без экспорта"]]
                             delegate:GlassPanel {
                                 required property var modelData
                                 Layout.fillWidth:true;Layout.preferredHeight:82;corner:17;opticalEnabled:false
@@ -877,7 +887,7 @@ Copy { text:modelData[1];color:win.ink.muted;font.pixelSize:13 } }
                     }
                     SearchBox { id:projectSearch;Layout.fillWidth:true;placeholderText:"Найти проект" }
                     RowLayout { Layout.fillWidth:true
-                        FilterBar { id:projectState;options:["Все","Готово","Без экспорта"] }
+                        FilterBar { id:projectState;options:["Все","Готово","Без экспорта","Нет папки"] }
                         Item { Layout.fillWidth:true }
                         QuietButton { text:"Сбросить";onClicked:{projectState.current=0;projectSearch.clear()} }
                     }
@@ -889,14 +899,15 @@ Copy { text:modelData[1];color:win.ink.muted;font.pixelSize:13 } }
                                 delegate:DataRow {
                                     required property int index;required property var modelData
                                     visible:(modelData[0]+" "+modelData[1]).toLowerCase().indexOf(projectSearch.text.toLowerCase())>=0&&(projectState.current===0||modelData[2]===projectState.options[projectState.current])
-                                    title:modelData[0];detail:modelData[1];status:modelData[2];picked:projectsPage.picked===index;onActivated:projectsPage.picked=index
+                                    title:modelData[0];detail:modelData[1];status:modelData[2];picked:projectsPage.picked===modelData[3];onActivated:projectsPage.picked=modelData[3]
                                 }
                             }
                         }
                     }
                     RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true }
-QuietButton { text:"Открыть папку";enabled:projectsPage.picked>=0&&projectsPage.picked<projectsPage.projects.length;onClicked:windowBridge.openProject(projectsPage.projects[projectsPage.picked][3]) }
-QuietButton { text:"Экспорт и проекты";prominent:true;onClicked:windowBridge.openNative(7) } }
+QuietButton { text:"Открыть папку";enabled:!!projectsPage.selectedProject&&projectsPage.selectedProject[2]!=="Нет папки";onClicked:windowBridge.openProject(projectsPage.picked) }
+QuietButton { text:"Смотреть MP4";enabled:!!projectsPage.selectedProject&&projectsPage.selectedProject[2]==="Готово";onClicked:windowBridge.openVideo(projectsPage.picked) }
+QuietButton { text:"Рендер";prominent:true;enabled:!!projectsPage.selectedProject&&projectsPage.selectedProject[2]!=="Нет папки"&&!win.live.busy;onClicked:windowBridge.renderProject(projectsPage.picked) } }
                 }
                 WorkspacePage {
                     id:deliveryPage;tab:6;objectName:"page6"
@@ -904,6 +915,8 @@ QuietButton { text:"Экспорт и проекты";prominent:true;onClicked:w
                     property var readyVideos:Object.keys(win.live.deliveries||{}).filter(x=>win.live.deliveries[x].state==="ready")
                     property var sentVideos:Object.keys(win.live.deliveries||{}).filter(x=>win.live.deliveries[x].state==="sent")
                     property var selectedVideos:[]
+                    onReadyVideosChanged: selectedVideos=(selectedVideos||[]).filter(x=>readyVideos.indexOf(x)>=0)
+                    property var problemVideos:Object.keys(win.live.deliveries||{}).filter(x=>["pending","reexport"].indexOf(win.live.deliveries[x].state)>=0)
                     readonly property int selectionCount:selectedVideos.length
                     readonly property int readyCount:readyVideos.length
                     readonly property int sentCount:sentVideos.length
@@ -933,7 +946,15 @@ QuietButton { text:"Экспорт и проекты";prominent:true;onClicked:w
                     RowLayout {
                         Layout.fillWidth:true
                         Copy { text:"Готовые видео";font.pixelSize:22;font.weight:Font.DemiBold;Layout.fillWidth:true }
-                        FilterBar { id:deliveryState;options:["Готово","Отправлено"];onCurrentChanged:deliveryPage.selectedVideos=[] }
+                        FilterBar { id:deliveryState;options:["Готово","Отправлено","Проверить"];onCurrentChanged:deliveryPage.selectedVideos=[] }
+                    }
+                    RowLayout {
+                        Layout.fillWidth:true
+                        QuietButton { text:"Обновить";enabled:!win.live.busy;onClicked:windowBridge.refresh() }
+                        QuietButton { text:win.live.showArchive?"Скрыть архив":"Архив";selected:!!win.live.showArchive;enabled:!win.live.busy;onClicked:windowBridge.showArchive(!win.live.showArchive) }
+                        QuietButton { text:"Очистить список";enabled:!win.live.busy;onClicked:windowBridge.clearExports() }
+                        Item { Layout.fillWidth:true }
+                        QuietButton { text:"Папка видео";onClicked:windowBridge.openExportFolder() }
                     }
                     RowLayout {
                         Layout.fillWidth:true;visible:deliveryState.current===0
@@ -947,11 +968,11 @@ QuietButton { text:"Экспорт и проекты";prominent:true;onClicked:w
                         Column {
                             id:deliveryRows;width:parent.width-8;spacing:7
                             Repeater {
-                                model:deliveryState.current?deliveryPage.sentVideos:deliveryPage.readyVideos
+                                model:deliveryState.current===2?deliveryPage.problemVideos:deliveryState.current===1?deliveryPage.sentVideos:deliveryPage.readyVideos
                                 delegate:DataRow {
                                     required property int index;required property string modelData
                                     objectName:"deliveryRow"+index
-                                    title:((win.live.deliveries||{})[modelData]||{}).name||"";detail:((win.live.deliveries||{})[modelData]||{}).account||"";status:deliveryState.current?"Отправлено":"Готово";glyph:"send"
+                                    title:((win.live.deliveries||{})[modelData]||{}).name||"";detail:(((win.live.deliveries||{})[modelData]||{}).account||"")+" · "+(((win.live.deliveries||{})[modelData]||{}).date||"");status:deliveryState.current===2?(((win.live.deliveries||{})[modelData]||{}).state==="reexport"?"Нужен рендер":"Проверить отправку"):deliveryState.current===1?"Отправлено":"Готово";glyph:"send"
                                     selectable:deliveryState.current===0
                                     picked:selectable&&deliveryPage.selectedVideos.indexOf(modelData)>=0
                                     onActivated:if(selectable)deliveryPage.toggleVideo(modelData)
@@ -1010,12 +1031,19 @@ GradientStop { position:1;color:"#bb96ec" } } } }
                             Copy { text:win.live.task||"Нет активных задач";font.pixelSize:13;color:win.ink.muted }
                         }
                     }
-                    Copy { text:"Последние задачи";font.pixelSize:21;font.weight:Font.DemiBold }
-                    ColumnLayout {
-                        Layout.fillWidth:true;spacing:7
-                        QuietButton { text:"Открыть журнал обработки";onClicked:windowBridge.openNative(8) }
+                    Copy { text:win.live.batchTask||"Время партии появится после запуска";font.pixelSize:14;color:win.ink.muted;Layout.fillWidth:true;wrapMode:Text.WordWrap }
+                    Copy { text:"Журнал обработки";font.pixelSize:21;font.weight:Font.DemiBold }
+                    ScrollView {
+                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+                        TextArea { text:win.live.log||"Здесь появятся этапы обработки.";readOnly:true;selectByMouse:true;wrapMode:TextEdit.Wrap;font.family:uiFont;font.pixelSize:14;color:win.ink.fg;background:Rectangle { radius:14;color:"#0cffffff" } }
                     }
-                    Item { Layout.fillHeight:true }
+                    RowLayout {
+                        Layout.fillWidth:true;spacing:7
+                        QuietButton { text:"Полный журнал ошибок";onClicked:windowBridge.openLogs() }
+                        QuietButton { text:"Копировать";onClicked:windowBridge.copyLog() }
+                        Item { Layout.fillWidth:true }
+                        QuietButton { text:"Повторить экспорт";enabled:!!win.live.canRetry&&!win.live.busy;onClicked:windowBridge.retryExport() }
+                    }
                 }
                 WorkspacePage {
                     tab:8;objectName:"settingsPage"
