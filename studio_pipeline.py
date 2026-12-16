@@ -9,6 +9,7 @@ from song_library import APPDATA, SongLibrary, song_hash, sync_previous_capcut_e
 from auto_pipeline import to_srt,unique_project_name
 from studio_media import MediaLibrary,ffmpeg,MIN_FOOTAGE_US
 from account_names import account_name
+from montage_planner import random_cut_ends, montage_order, montage_offsets
 
 from studio_profiles import active_template as profile_template
 
@@ -97,9 +98,13 @@ def reference_style(account):
     base['animations']=[{'type':a['type'],'duration':a['duration']} for rid in t.get('extra_material_refs',[]) for a in ref.get(rid,{}).get('animations',[]) if a.get('type') in ('in','out')]
     return base
 
-def build_factory(audio,videos,folder,name,bounds,rows,account,style,beats=()):
+def build_factory(audio,videos,folder,name,bounds,rows,account,style,beats=(),sequence=None,source_offsets=None):
     """Build a self-contained timeline, compatible with existing local subtitle tools."""
     duration=media_info(audio,'audio')['duration'];folder=Path(folder);project=folder/name
+    if not videos or not bounds:raise ValueError('Нет видеоряда.')
+    sequence=list(sequence) if sequence is not None else [i%len(videos) for i in range(len(bounds))]
+    source_offsets=list(source_offsets) if source_offsets is not None else [0]*len(bounds)
+    if len(sequence)!=len(bounds) or len(source_offsets)!=len(bounds) or any(not 0<=i<len(videos) for i in sequence) or any(x<0 for x in source_offsets):raise ValueError('Некорректный монтажный план.')
     def uid():return uuid.uuid4().hex
     mats={'videos':[],'texts':[],'audios':[],'effects':[],'transitions':[],'material_animations':[]}
     tracks=[{'type':k,'segments':[]} for k in ('video','text','audio')]
@@ -118,7 +123,9 @@ def build_factory(audio,videos,folder,name,bounds,rows,account,style,beats=()):
         for i,end in enumerate(bounds):
             refs=[add('effects',e) for e in style['effects']]
             if i<len(bounds)-1:refs.append(add('transitions',{'type':'transition','duration':style['transition']}))
-            tracks[0]['segments'].append(seg(video_ids[i%len(video_ids)],prev,end,refs,clip={'flip':{'horizontal':False,'vertical':False}},volume=0))
+            shot=seg(video_ids[sequence[i]],prev,end,refs,clip={'flip':{'horizontal':False,'vertical':False}},volume=0)
+            shot['source_timerange']['start']=source_offsets[i]
+            tracks[0]['segments'].append(shot)
             prev=end
         for a,b,txt in rows:
             a=max(0,min(a,duration));b=max(a,min(b,duration));txt=clean_caption(txt)
@@ -156,23 +163,7 @@ def render_batch(audio,settings,counts,progress=None,library=None):
     record=SongLibrary().load(audio)
     title=Path(record.get('filename',audio.name)).stem if record else audio.stem
     beats=detect_beats(audio)
-    footage_count=5
     track_hash=song_hash(audio)
-    plans={}
-    for account,style in styles.items():
-        if style.get('look') in ('glossy-v1','ember-v1'):
-            # Independent tempo: cuts near beats, roughly 1.4–2.2 seconds.
-            bounds=[];pos=0;pattern=(1800000,1600000,2100000,1400000,2000000,1600000,2200000)
-            while duration-pos>2400000:
-                target=pos+pattern[len(bounds)%len(pattern)]
-                candidates=[int(b) for b in beats if pos+1000000<=b<=min(pos+2300000,duration-600000) and abs(b-target)<=180000]
-                end=min(candidates,key=lambda b:abs(b-target)) if candidates else target
-                bounds.append(end);pos=end
-            bounds.append(duration)
-            while len(bounds)<footage_count:
-                left,right=max(zip([0]+bounds,bounds),key=lambda ab:ab[1]-ab[0]);bounds.append((left+right)//2);bounds.sort()
-            plans[account]=bounds
-        else:plans[account]=cycle_cuts(style['reference'],duration,beats,footage_count)
     projects=[];last_info={}
     with tempfile.TemporaryDirectory() as tmp:
         srt=Path(tmp)/'lyrics.srt';to_srt(rows,srt)
@@ -180,18 +171,24 @@ def render_batch(audio,settings,counts,progress=None,library=None):
             for _ in range(n):
                 label=account_name(settings,account)
                 say(f'Проект {len(projects)+1}/{total} · {label}')
-                bounds=plans[account]
-                try:clips=lib.choose(footage_count,distinct_sources=True,song=track_hash,require_original=styles[account].get('look')=='glossy-v1')
+                bounds=random_cut_ends(duration,beats)
+                color=styles[account].get('look')=='glossy-v1'
+                pool=[r for r in lib.clips() if r['enabled'] and r['duration_us']>=MIN_FOOTAGE_US and Path(r['path']).is_file() and (not color or Path(r['original_path']).is_file())]
+                try:
+                    clips=lib.choose(min(len(bounds),len(pool)),distinct_sources=True,song=track_hash,require_original=color)
+                    sequence=montage_order(clips,len(bounds))
+                    offsets=montage_offsets(clips,sequence,bounds)
                 except ValueError as exc:raise ValueError(f'Уже создано {len(projects)} из {total} проектов. '+str(exc)) from exc
                 name=unique_project_name(folder,Path(f'{label} — {title}.mp3'.replace('/', ' ').replace('\\',' ')))
                 reused=sum(bool(r.get('recent_reuse')) for r in clips)
-                say(f'Подбор: {footage_count-reused} свежих, {reused} недавних футажей')
-                paths=prepare_cycle_files(clips,tmp,say,color=styles[account].get('look')=='glossy-v1')
-                project,info=build_factory(audio,paths,folder,name,bounds,rows,account,styles[account],beats=beats)
+                say(f'Монтаж: {len(bounds)} кадров, {len(clips)} разных футажей, {reused} недавних')
+                if len(clips)<len(bounds):say('Медиатека небольшая: повтор только после использования всей подборки.')
+                paths=prepare_cycle_files(clips,tmp,say,color=color)
+                project,info=build_factory(audio,paths,folder,name,bounds,rows,account,styles[account],beats=beats,sequence=sequence,source_offsets=offsets)
                 assets=project/'AutoAssets'
                 to_srt(rows,assets/'lyrics.srt')
-                (assets/'sources.json').write_text(json.dumps({'provider':'local','account':account,'account_name':label,'clips':[r['id'] for r in clips],'sequence':[clips[i%len(clips)]['id'] for i in range(len(bounds))]},ensure_ascii=False),encoding='utf-8')
-                lib.record(account,project,clips,track_hash)
+                (assets/'sources.json').write_text(json.dumps({'provider':'local','account':account,'account_name':label,'clips':[r['id'] for r in clips],'sequence':[clips[i]['id'] for i in sequence],'cut_ends_us':bounds,'source_offsets_us':offsets},ensure_ascii=False),encoding='utf-8')
+                lib.record(account,project,[clips[i] for i in sequence],track_hash)
                 projects.append(str(project));last_info=info
                 say(f'Готово проектов: {len(projects)}/{total}')
     return Path(projects[-1]),dict(last_info,projects=projects,total=len(projects))
