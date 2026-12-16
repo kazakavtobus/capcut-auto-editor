@@ -179,7 +179,9 @@ def apply_changes(path: Path, rows: list[dict]):
     song=next(iter((path/'AutoAssets').glob('song.*')),None)
     if song:
         from song_library import SongLibrary
-        SongLibrary().save(song, rows, verified=True, source='editor', display_name=path.name)
+        library=SongLibrary()
+        existing=library.load(song) or {}
+        library.save(song, rows, verified=True, source='editor', display_name=existing.get('filename') or path.name)
         local=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'CapCutAutoEditor'/'corrected_captions'
         local.mkdir(parents=True,exist_ok=True)
         digest=hashlib.sha256(song.read_bytes()).hexdigest()

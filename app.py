@@ -1720,7 +1720,7 @@ class MainWindow(QMainWindow):
         self.task_summary.setText(msg);self.log.append('• '+msg)
 
     def busy(self):
-        workers=[self.worker,self.update_worker,self.telegram_worker,self.export_worker,self.login_worker]
+        workers=[self.worker,self.update_worker,self.telegram_worker,self.export_worker,self.login_worker,getattr(self,'glass_alignment_worker',None)]
         for p in (self.media_page,self.profiles_page,self.subtitle_page,self.manual_page):
             if p is not None:
                 workers.extend([getattr(p,'worker',None),getattr(p,'alignment_worker',None)])

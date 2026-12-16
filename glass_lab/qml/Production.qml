@@ -15,7 +15,7 @@ Window {
     flags: Qt.Window | Qt.FramelessWindowHint
     title: "TikTok Factory · Glass Integration"
     onClosing: function(event) { event.accepted=windowBridge.canClose(); if(event.accepted && captionPage.dirty){event.accepted=false;win.notice="Сохрани или сбрось изменения субтитров."} if(event.accepted) Qt.quit() }
-    Connections { target:windowBridge; function onError(message) { win.notice=message } function onCaptionsRequired(key) { captionPage.load(key) } }
+    Connections { target:windowBridge; function onError(message) { win.notice=message } function onCaptionsRequired(key) { captionPage.load(key) } function onAlignmentReady(rows) { captionPage.applyDraft({rows:rows}); win.notice="Проверь новые тайминги перед сохранением." } }
     property bool motionEnabled: true
     property bool maximized: visibility === Window.Maximized
     function toggleMaximize() { if (maximized) showNormal(); else showMaximized() }
@@ -719,6 +719,7 @@ Window {
                     property int selectedPhrase:0
                     readonly property real cursor:win.playhead
                     property string songKey:""
+                    property string projectPath:""
                     property string title:"Выбери песню в библиотеке"
                     property real duration:0
                     property bool dirty:false
@@ -734,12 +735,26 @@ Window {
                         phrases.setProperty(i,edge,t.toFixed(3));dirty=true
                     }
                     function load(key) {
+                        if(win.live.busy)return
                         if(dirty) { win.notice="Сначала сохрани текущие правки или нажми «Сбросить»."; return }
                         const record=windowBridge.loadCaptions(key)
                         if(!record.key)return
-                        songKey=record.key; title=record.title; duration=record.duration; phrases.clear()
+                        projectPath="";songKey=record.key; title=record.title; duration=record.duration; phrases.clear()
                         for(let row of record.rows)phrases.append(row)
                         selectedPhrase=0;dirty=false;win.activeTab=3
+                    }
+                    function loadProject(path) {
+                        if(dirty||win.live.busy){win.notice="Сначала закончи текущие правки.";return}
+                        const record=windowBridge.loadProjectCaptions(path)
+                        if(!record.key)return
+                        projectPath=path;songKey=record.key;title=record.title;duration=record.duration;phrases.clear()
+                        for(let row of record.rows)phrases.append(row)
+                        selectedPhrase=0;dirty=false;win.activeTab=3
+                    }
+                    function currentRows() {
+                        const rows=[]
+                        for(let i=0;i<phrases.count;i++){let p=phrases.get(i);rows.push({uid:p.uid||"",start:p.start,end:p.end,phrase:p.phrase})}
+                        return rows
                     }
                     function applyDraft(record) {
                         if(!record.rows)return
@@ -747,21 +762,24 @@ Window {
                         selectedPhrase=0;dirty=true
                     }
                     function save() {
-                        if(!songKey)return
-                        const rows=[]
-                        for(let i=0;i<phrases.count;i++){let p=phrases.get(i);rows.push({start:p.start,end:p.end,phrase:p.phrase})}
-                        if(windowBridge.saveCaptions(songKey,rows)){dirty=false;win.notice="Проверенный текст сохранён."}
+                        if(!songKey||win.live.busy)return
+                        const rows=currentRows()
+                        if(projectPath?windowBridge.saveProjectCaptions(projectPath,rows):windowBridge.saveCaptions(songKey,rows)){dirty=false;if(projectPath)loadProject(projectPath);win.notice="Проверенный текст сохранён."}
                     }
-                    Heading { title:"Редактор субтитров";detail:captionPage.title;actionText:captionPage.songKey?"Сохранить":"";onAction:captionPage.save() }
+                    Heading { title:captionPage.projectPath?"Субтитры проекта":"Редактор субтитров";detail:captionPage.title;actionText:captionPage.songKey?"Сохранить":"";onAction:captionPage.save() }
                     RowLayout { Layout.fillWidth:true
                         QuietButton { text:"Выбрать песню";onClicked:win.activeTab=2 }
-                        QuietButton { text:"Сбросить";enabled:captionPage.dirty;onClicked:{captionPage.dirty=false;captionPage.load(captionPage.songKey)} }
+                        QuietButton { text:"Сбросить";enabled:captionPage.dirty&&!win.live.busy;onClicked:{captionPage.dirty=false;if(captionPage.projectPath)captionPage.loadProject(captionPage.projectPath);else captionPage.load(captionPage.songKey)} }
                         QuietButton { text:"Вставить текст";enabled:!!captionPage.songKey&&!win.live.busy&&!captionPage.dirty;onClicked:lyricsPopup.open() }
                         QuietButton { text:"Импорт SRT";enabled:!!captionPage.songKey&&!win.live.busy&&!captionPage.dirty;onClicked:captionPage.applyDraft(windowBridge.draftCaptions(captionPage.songKey,"")) }
                         QuietButton { text:"Начало здесь";enabled:phrases.count>0&&!win.live.busy;onClicked:captionPage.mark("start") }
                         QuietButton { text:"Конец здесь";enabled:phrases.count>0&&!win.live.busy;onClicked:captionPage.mark("end") }
                     }
                     ListModel { id:phrases }
+                    RowLayout { Layout.fillWidth:true
+                        QuietButton { text:"WhisperX · уточнить тайминги";enabled:phrases.count>0&&!win.live.busy;onClicked:windowBridge.alignCaptions(captionPage.songKey,captionPage.currentRows()) }
+                        Copy { text:win.live.busy?win.live.task||"":"";Layout.fillWidth:true;font.pixelSize:13;color:win.ink.muted }
+                    }
                     RowLayout {
                         Layout.fillWidth:true;Layout.fillHeight:true;spacing:16
                         ColumnLayout {
@@ -779,6 +797,7 @@ Window {
                                         model:phrases
                                         delegate:Rectangle {
                                             id:phraseRow
+                                            enabled:!win.live.busy
                                             required property int index; required property string start;required property string end;required property string phrase
                                             width:parent.width;height:48;radius:12
                                             color:captionPage.selectedPhrase===index?"#3b7651ad":"#0cffffff"
@@ -796,8 +815,8 @@ Window {
                             }
                             RowLayout {
                                 Layout.fillWidth:true
-                                QuietButton { text:"＋ Фраза";enabled:!!captionPage.songKey;onClicked:{let a=phrases.count?Number(phrases.get(phrases.count-1).end):0;if(!isFinite(a)||a>=captionPage.duration){win.notice="Нет свободного времени для фразы.";return}phrases.append({start:a.toFixed(3),end:Math.min(captionPage.duration,a+1).toFixed(3),phrase:"Новая фраза"});captionPage.selectedPhrase=phrases.count-1;captionPage.dirty=true} }
-                                QuietButton { text:"Удалить";enabled:phrases.count>0;onClicked:{phrases.remove(captionPage.selectedPhrase);captionPage.selectedPhrase=Math.max(0,Math.min(captionPage.selectedPhrase,phrases.count-1));captionPage.dirty=true} }
+                                QuietButton { text:"＋ Фраза";enabled:!!captionPage.songKey&&!win.live.busy;onClicked:{let a=phrases.count?Number(phrases.get(phrases.count-1).end):0;if(!isFinite(a)||a>=captionPage.duration){win.notice="Нет свободного времени для фразы.";return}phrases.append({uid:"",start:a.toFixed(3),end:Math.min(captionPage.duration,a+1).toFixed(3),phrase:"Новая фраза"});captionPage.selectedPhrase=phrases.count-1;captionPage.dirty=true} }
+                                QuietButton { text:"Удалить";enabled:phrases.count>0&&!win.live.busy;onClicked:{phrases.remove(captionPage.selectedPhrase);captionPage.selectedPhrase=Math.max(0,Math.min(captionPage.selectedPhrase,phrases.count-1));captionPage.dirty=true} }
                                 Item { Layout.fillWidth:true }
                             }
                         }
@@ -990,6 +1009,7 @@ Copy { text:modelData[1];color:win.ink.muted;font.pixelSize:13 } }
                     }
                     RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true }
 QuietButton { text:"Открыть папку";enabled:!!projectsPage.selectedProject&&projectsPage.selectedProject[2]!=="Нет папки";onClicked:windowBridge.openProject(projectsPage.picked) }
+QuietButton { text:"Субтитры";enabled:!!projectsPage.selectedProject&&projectsPage.selectedProject[2]!=="Нет папки"&&!win.live.busy;onClicked:captionPage.loadProject(projectsPage.picked) }
 QuietButton { text:"Смотреть MP4";enabled:!!projectsPage.selectedProject&&projectsPage.selectedProject[2]==="Готово";onClicked:windowBridge.openVideo(projectsPage.picked) }
 QuietButton { text:"Рендер";prominent:true;enabled:!!projectsPage.selectedProject&&projectsPage.selectedProject[2]!=="Нет папки"&&!win.live.busy;onClicked:windowBridge.renderProject(projectsPage.picked) } }
                 }

@@ -56,4 +56,5 @@ class NativeExportTests(unittest.TestCase):
                 self.assertTrue(Path(result['path']).parent.samefile(Path(tmp)))
                 self.assertEqual(Path(result['path']).name,'Аккаунт 1 — Song.mp4')
                 (project/'draft_content.json').write_text('{"changed":true}',encoding='utf-8')
-                self.assertEqual(n.receipt(project),result)
+                self.assertIsNone(n.receipt(project))
+                self.assertTrue(Path(result['path']).is_file())

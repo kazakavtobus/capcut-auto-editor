@@ -171,6 +171,7 @@ def receipt(project):
     try:
         r=json.loads((Path(project)/'AutoAssets'/'export.json').read_text(encoding='utf-8'))
         if Path(r['path']).is_file() and r.get('account') in ('1','2','3','4') and isinstance(r.get('duration'),int):
+            if r.get('draft_sha256') and file_digest(Path(project)/'draft_content.json')!=r['draft_sha256']:return None
             return r
     except (OSError,ValueError,KeyError,TypeError):pass
     return None

@@ -10,3 +10,6 @@ Glass includes folder/account/model settings, visibility controls, actual profil
 
 ## Timing and media migration
 Glass uses actual time-proportional subtitle segments, waveform, editable edges, cursor-based start/end marks and stable song IDs. Unverified auto-export routes to Glass caption editor. Media rename and trash operations, song rename/removal and original audio recovery are exposed directly. Optional WhisperX and editing captions within already-created projects remain classic-only; Windows proof must be checked before release.
+
+## Project caption editing
+Existing project subtitle editing and optional WhisperX are now wired to Glass. Saving verifies the on-disk draft revision, preserves segment IDs, validates timing, updates the shared verified song library, and invalidates outdated export receipts without deleting MP4 files. WhisperX is optional and its result is not persisted without user confirmation. Windows build and full production batch tests remain required.

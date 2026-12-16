@@ -1,7 +1,7 @@
 """Live bridge to existing production workers; no simulated writes."""
 import json,sys
 from pathlib import Path
-from PySide6.QtCore import Slot,Signal,Property,QTimer,QUrl
+from PySide6.QtCore import Slot,Signal,Property,QTimer,QUrl,QThread
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QMessageBox, QApplication, QFileDialog, QInputDialog
@@ -12,10 +12,23 @@ from song_library import SongLibrary
 from account_names import account_name
 from native_export import receipt
 
+class GlassAlignmentWorker(QThread):
+    ready=Signal(object)
+    failed=Signal(str)
+    update=Signal(str)
+    def __init__(self,audio,rows,parent=None):
+        super().__init__(parent);self.audio=audio;self.rows=rows
+    def run(self):
+        try:
+            from alignment import align_existing
+            self.ready.emit(align_existing(self.audio,self.rows,progress=self.update.emit))
+        except Exception as exc:self.failed.emit(str(exc))
+
 class ProductionBridge(WindowBridge):
     stateChanged=Signal()
     error=Signal(str)
     captionsRequired=Signal(str)
+    alignmentReady=Signal('QVariantList')
     def __init__(self,root,native,settings):
         super().__init__(root)
         self.native=native
@@ -25,6 +38,8 @@ class ProductionBridge(WindowBridge):
         self._busy=False
         self._visible=False
         self._show_archive=False
+        self._project_revisions={}
+        self._alignment_ids=[]
         self.refresh()
         self.timer=QTimer(self)
         self.timer.timeout.connect(self.tick)
@@ -207,7 +222,7 @@ class ProductionBridge(WindowBridge):
                 filename,_=QFileDialog.getOpenFileName(self.native,'Импорт SRT','','Субтитры (*.srt)')
                 if not filename:return {}
                 rows=import_srt_rows(Path(filename),duration)
-            return {'rows':[{'start':f'{a/1e6:.3f}','end':f'{b/1e6:.3f}','phrase':t} for a,b,t in rows]}
+            return {'rows':[{'uid':'','start':f'{a/1e6:.3f}','end':f'{b/1e6:.3f}','phrase':t} for a,b,t in rows]}
         except Exception as exc:self.error.emit(str(exc));return {}
     @Slot(int)
     def openNative(self,index):
@@ -273,9 +288,91 @@ class ProductionBridge(WindowBridge):
             self.native.set_audio(str(path));self.tick()
             return {'key':key,'title':Path(record.get('filename') or path.name).stem,'duration':duration,
                     'verified':bool(record.get('verified')),
-                    'rows':[{'start':f'{a/1e6:.3f}','end':f'{b/1e6:.3f}','phrase':text} for a,b,text in record.get('rows',[])]}
+                    'rows':[{'uid':'','start':f'{a/1e6:.3f}','end':f'{b/1e6:.3f}','phrase':text} for a,b,text in record.get('rows',[])]}
         except Exception as exc:
             self.error.emit('Не удалось открыть субтитры: '+str(exc));return {}
+    def _checked_project(self,path):
+        if not any(row[3]==path for row in self._data.get('projects',[])):
+            raise ValueError('Проект отсутствует в истории.')
+        root=Path(path)
+        if not root.is_dir():raise ValueError('Папка проекта недоступна.')
+        return root
+    @Slot(str,result='QVariantMap')
+    def loadProjectCaptions(self,path):
+        if self.native.busy():return {}
+        try:
+            from subtitle_editor import _project_data
+            from song_library import project_song,song_hash
+            from native_export import file_digest
+            from builder import media_info
+            root=self._checked_project(path)
+            rows,draft=_project_data(root)
+            audio=project_song(root)
+            duration=min(int(draft['duration']),int(media_info(audio,'audio')['duration']))/1e6
+            key=song_hash(audio)
+            self.native.set_audio(str(audio));self.tick()
+            self._project_revisions[path]=file_digest(root/'draft_content.json')
+            return {'key':key,'project':path,'title':root.name,'duration':duration,
+                    'rows':[{'uid':str(x['id']),'start':f"{x['start']:.3f}",'end':f"{x['end']:.3f}",'phrase':x['text']} for x in rows]}
+        except Exception as exc:self.error.emit(str(exc));return {}
+    @Slot(str,'QVariantList',result=bool)
+    def saveProjectCaptions(self,path,items):
+        if self.native.busy():return False
+        try:
+            from subtitle_editor import apply_changes
+            from song_library import project_song
+            from native_export import file_digest
+            from builder import media_info
+            from manual_lyrics import validate_manual_rows
+            root=self._checked_project(path)
+            digest=file_digest(root/'draft_content.json')
+            if self._project_revisions.get(path)!=digest:raise ValueError('Проект изменился на диске. Открой его заново.')
+            draft=json.loads((root/'draft_content.json').read_text(encoding='utf-8-sig'))
+            duration=min(int(draft['duration']),int(media_info(project_song(root),'audio')['duration']))
+            values=[(round(float(str(x['start']).replace(',','.'))*1e6),round(float(str(x['end']).replace(',','.'))*1e6),x['phrase']) for x in items]
+            validate_manual_rows(values,duration)
+            if any(b>duration for _,b,_ in values):raise ValueError('Фраза выходит за пределы проекта.')
+            if QMessageBox.question(self.native,'Сохранить субтитры проекта?','Обновятся текст проекта и проверенная версия песни в библиотеке. Старое MP4 останется на диске, но для отгрузки нужно заново выполнить рендер. Продолжить?')!=QMessageBox.Yes:return False
+            rows=[{'id':str(x.get('uid') or ''),'start':a/1e6,'end':b/1e6,'text':t} for x,(a,b,t) in zip(items,values)]
+            apply_changes(root,rows)
+            self._project_revisions[path]=file_digest(root/'draft_content.json')
+            self.refresh();return True
+        except Exception as exc:self.error.emit(str(exc));return False
+    @Slot(str,'QVariantList')
+    def alignCaptions(self,key,items):
+        if self.native.busy():return
+        try:
+            from alignment import available
+            from builder import media_info
+            from manual_lyrics import validate_manual_rows
+            path=self.library().find_song(key)
+            if not path:raise ValueError('Аудиофайл отсутствует.')
+            if not available():raise ValueError('WhisperX не установлен. Для Python-версии доступен install_alignment.bat. Ручная разметка работает без него.')
+            rows=[(round(float(str(x['start']).replace(',','.'))*1e6),round(float(str(x['end']).replace(',','.'))*1e6),x['phrase']) for x in items]
+            valid=validate_manual_rows(rows,int(media_info(path,'audio')['duration']))
+            if rows!=sorted(rows,key=lambda x:x[0]):raise ValueError('Расположи фразы по времени перед выравниванием.')
+            if QMessageBox.question(self.native,'Уточнить тайминги?','WhisperX предложит новые границы. Изменения не будут сохранены автоматически.')!=QMessageBox.Yes:return
+            self._alignment_ids=[str(x.get('uid') or '') for x in items]
+            worker=GlassAlignmentWorker(path,valid,self)
+            self.native.glass_alignment_worker=worker
+            worker.ready.connect(self._alignment_ready)
+            worker.failed.connect(self.error.emit)
+            worker.update.connect(self._alignment_status)
+            worker.finished.connect(self._alignment_finished)
+            self.native.set_task('WhisperX: уточняю тайминги',None)
+            worker.start();self.tick()
+        except Exception as exc:self.error.emit(str(exc))
+    @Slot(str)
+    def _alignment_status(self,message):self.native.set_task(message,None)
+    @Slot(object)
+    def _alignment_ready(self,rows):
+        if len(rows)!=len(self._alignment_ids):
+            self.error.emit('WhisperX вернул неполную разметку.');return
+        self.alignmentReady.emit([{'uid':uid,'start':f'{a/1e6:.3f}','end':f'{b/1e6:.3f}','phrase':t} for uid,(a,b,t) in zip(self._alignment_ids,rows)])
+    @Slot()
+    def _alignment_finished(self):
+        self.native.set_task('Выравнивание завершено. Проверь результат.',100)
+        self.tick()
     @Slot(str,'QVariantList',result=bool)
     def saveCaptions(self,key,items):
         if self.native.busy():return False
