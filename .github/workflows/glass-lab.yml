@@ -28,6 +28,8 @@ jobs:
         run: python prepare_ui_assets.py
         env:
           QT_QPA_PLATFORM: offscreen
+      - name: Render brand asset
+        run: python glass_lab/build_icon.py
       - name: Upstream proof and Factory screenshots
         env:
           QT_QPA_PLATFORM: xcb
@@ -67,10 +69,12 @@ jobs:
         run: python prepare_ui_assets.py
         env:
           QT_QPA_PLATFORM: offscreen
+      - name: Render brand asset
+        run: python glass_lab/build_icon.py
       - name: Package independent visual lab
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --onedir --name FactoryGlassLab --add-data "glass_lab/qml;qml" --add-data "glass_lab/vendor/qt;vendor/qt" --add-data "assets/fonts;fonts" glass_lab/run.py
+          python -m PyInstaller --noconfirm --clean --onedir --name FactoryGlassLab --icon "glass_lab/qml/art/factory.ico" --add-data "glass_lab/qml;qml" --add-data "glass_lab/vendor/qt;vendor/qt" --add-data "assets/fonts;fonts" glass_lab/run.py
           if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
       - name: Verify packaged D3D11 rendering
         shell: pwsh

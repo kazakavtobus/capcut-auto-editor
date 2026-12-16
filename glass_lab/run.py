@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import json
 from PySide6.QtCore import QObject, QTimer, QUrl
-from PySide6.QtGui import QGuiApplication, QFontDatabase
+from PySide6.QtGui import QGuiApplication, QFontDatabase, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6 import QtSvg  # bundle the SVG image plugin dependencies in the portable build
@@ -16,6 +16,9 @@ def main():
     args=parser.parse_args()
     root=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
     app=QGuiApplication([sys.argv[0]])
+    app.setApplicationName('TikTok Factory Glass Lab')
+    icon_path=root/'qml'/'art'/'factory.svg'
+    app.setWindowIcon(QIcon(str(icon_path)))
     font='Segoe UI' if sys.platform=='win32' else 'DejaVu Sans'
     for folder in (root/'fonts',root.parent/'assets'/'fonts'):
         for file in folder.glob('*.ttf'):
@@ -47,6 +50,18 @@ def main():
                 # QObject.property(). Read the QML boolean and int bridge instead.
                 report['ambient_status']=int(obj.property('ambientStatusCode'))
                 if not obj.property('ambientReady'):raise RuntimeError('Ambient SVG image did not load; status '+str(report['ambient_status']))
+                if not obj.property('brandReady'):raise RuntimeError('Factory brand SVG did not load')
+                if not obj.property('navInsetOk'):raise RuntimeError('Navigation accent is not on the right, inset from the edge')
+                report['ambient_cycle_ms']=int(obj.property('ambientCycleMs'))
+                if report['ambient_cycle_ms']!=30000:raise RuntimeError('Ambient cycle differs from approved slow motion')
+                stats=window.findChild(QObject,'statsGlass')
+                create=window.findChild(QObject,'createProjects')
+                if stats is None or float(stats.property('width'))<230:raise RuntimeError('Statistics capsule missing or too narrow')
+                if create is None or 'Создать 5 проектов' not in create.property('text'):raise RuntimeError('Primary action label invalid')
+                obj.setProperty('count1',1);obj.setProperty('count2',1)
+                if 'Создать 2 проекта' not in create.property('text'):raise RuntimeError('Primary action count binding invalid')
+                obj.setProperty('count1',3);obj.setProperty('count2',2)
+                report['brand_and_layout']='ok'
                 report['shaders']={}
                 for name in ('navGlass','playerGlass','actionGlass'):
                     glass=window.findChild(QObject,name)
@@ -101,15 +116,23 @@ def main():
                 marker=window.findChild(QObject,'navMarker')
                 report['nav_start']=float(marker.property('y'))
                 obj.setProperty('activeTab',8)
-            else:
+            elif stage==5:
                 capture('glass-settings')
                 marker=window.findChild(QObject,'navMarker')
                 report['nav_end']=float(marker.property('y'))
                 if abs(report['nav_end']-384)>2:raise RuntimeError('Animated navigation did not settle')
+                obj.setProperty('activeTab',0)
+                window.resize(1050,790)
+            else:
+                capture('glass-compact')
+                stats=window.findChild(QObject,'statsGlass')
+                button=window.findChild(QObject,'createProjects')
+                if not obj.property('navInsetOk') or not stats.property('visible') or not button.property('visible'):raise RuntimeError('Compact layout lost navigation or controls')
+                report['compact_size']=[window.width(),window.height()]
                 report['ok']=True
                 (out/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
                 print(report);app.exit(0);return
-            QTimer.singleShot(900,lambda:advance(stage+1))
+            QTimer.singleShot(2000 if stage==3 else 900,lambda:advance(stage+1))
         except Exception as exc:
             report.update(ok=False,error=str(exc))
             (out/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')

@@ -11,12 +11,19 @@ Window {
     minimumWidth: 1050; minimumHeight: 790
     visible: true
     color: "#0b0b10"
-    title: "TikTok Factory · Glass Lab 2"
+    title: "TikTok Factory · Glass Lab 3"
     property bool motionEnabled: true
     property bool glassEnabled: true
     readonly property bool ambientReady: violet.status === Image.Ready
     readonly property int ambientStatusCode: Number(violet.status)
     property real phase: 0
+    readonly property int ambientCycleMs: 30000
+    readonly property bool brandReady: brandImage.status === Image.Ready
+    readonly property bool navInsetOk: navMarker.width <= navMenu.width && navMarker.x >= 0 && navAccent.x >= navMarker.width - 12 && navAccent.x + navAccent.width <= navMarker.width
+    function projectLabel(n) {
+        const last = n % 10, tens = n % 100
+        return n + (tens >= 11 && tens <= 14 ? " проектов" : last === 1 ? " проект" : last >= 2 && last <= 4 ? " проекта" : " проектов")
+    }
     property real pointerX: 0
     property real pointerY: 0
     property var sections: ["Монтаж","Медиатека","Песни","Субтитры","Эталоны","Проекты","Отгрузка","Обработка","Настройки"]
@@ -32,7 +39,7 @@ Window {
     property var ink: ({fg:"#f3f1f8", muted:"#a7a4b4", soft:"#d3c4f1", accent:"#a98bdf"})
     // The animation is deliberately slow, and can be disabled or paused while minimized.
     NumberAnimation on phase {
-        from: 0; to: 6.283185307; duration: 14000
+        from: 0; to: 6.283185307; duration: win.ambientCycleMs
         loops: Animation.Infinite; running: win.motionEnabled && win.visible && win.visibility !== Window.Minimized
     }
 
@@ -96,20 +103,41 @@ Window {
         implicitWidth: Math.max(40, caption.implicitWidth+32)
         implicitHeight: 43
         hoverEnabled: true
-        scale: down ? 0.94 : hovered ? 1.045 : 1
+        scale: down ? 0.96 : hovered ? (prominent ? 1.018 : 1.035) : 1
         Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
         transform: Translate { y: control.hovered && !control.down ? -2 : 0; Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } } }
         background: Rectangle {
-            radius: 13
-            color: control.prominent ? (control.hovered ? "#e4d7ff" : "#cbb9ed") :
-                   control.selected ? "#375d477a" : control.hovered ? "#22ffffff" : "#0affffff"
+            radius: 14
+            color: control.selected ? "#375d477a" : control.hovered ? "#22ffffff" : "#0affffff"
             border.width: control.prominent || control.selected || control.activeFocus ? 1 : 0
-            border.color: "#75d9c6f4"
+            border.color: control.prominent ? (control.hovered ? "#a3d8baff" : "#72bca5ed") : "#75d9c6f4"
             Behavior on color { ColorAnimation { duration: 230; easing.type: Easing.OutCubic } }
+            Behavior on border.color { ColorAnimation { duration: 230 } }
+            Rectangle {
+                anchors.fill: parent; anchors.margins: 1
+                radius: 13; visible: control.prominent
+                opacity: control.enabled ? 1 : 0.42
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: control.hovered ? "#6852a0" : "#453568"; Behavior on color { ColorAnimation { duration: 260 } } }
+                    GradientStop { position: 0.48; color: control.hovered ? "#8665c5" : "#654b96"; Behavior on color { ColorAnimation { duration: 260 } } }
+                    GradientStop { position: 1.0; color: control.hovered ? "#a779cf" : "#865cae"; Behavior on color { ColorAnimation { duration: 260 } } }
+                }
+                Rectangle {
+                    anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                    anchors.margins: 7; height: 1; radius: 1
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: "#00ffffff" }
+                        GradientStop { position: 0.65; color: "#45e9dbff" }
+                        GradientStop { position: 1; color: "#00ffffff" }
+                    }
+                }
+            }
         }
         contentItem: Copy {
             id: caption; text: control.text
-            color: control.enabled ? (control.prominent ? "#21172f" : win.ink.fg) : win.ink.muted
+            color: control.enabled ? win.ink.fg : win.ink.muted
             font.pixelSize: 14; font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
@@ -157,13 +185,17 @@ Window {
             anchors.fill: parent; anchors.margins: 16; spacing: 7
             RowLayout {
                 Layout.fillWidth: true; Layout.bottomMargin: 30; spacing: 11
-                Rectangle {
-                    width: 37; height: 37; radius: 12; color: "#8e70c1"; border.color: "#c5a5f8"
-                    Glyph { anchors.centerIn: parent; glyph: "logo"; width: 25; height: 25 }
+                Image {
+                    id: brandImage
+                    source: "art/factory.svg"
+                    Layout.preferredWidth: 42; Layout.preferredHeight: 42
+                    sourceSize: Qt.size(128,128)
+                    fillMode: Image.PreserveAspectFit
                 }
-                Copy { text: "TikTok Factory"; font.pixelSize: 19; font.weight: Font.DemiBold }
+                Copy { text: "TikTok Factory"; Layout.fillWidth: true; font.pixelSize: 18; font.weight: Font.DemiBold }
             }
             Item {
+                id: navMenu
                 Layout.fillWidth: true
                 Layout.preferredHeight: 9*48
                 Rectangle {
@@ -171,8 +203,23 @@ Window {
                     objectName: "navMarker"
                     x: 0; y: win.activeTab*48
                     width: parent.width; height: 43; radius: 13
-                    color: "#38d5bbff"; border.color: "#75d7baff"
-                    Rectangle { x: 0; y: 10; width: 3; height: 23; radius: 2; color: "#eddbff" }
+                    border.color: "#48cfb5f3"
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: "#0ff2eaff" }
+                        GradientStop { position: 0.54; color: "#25a681df" }
+                        GradientStop { position: 1; color: "#658b57c0" }
+                    }
+                    Rectangle {
+                        id: navAccent
+                        objectName: "navAccent"
+                        x: parent.width-width-5; y: 9; width: 3; height: 25; radius: 2
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: "#f1deff" }
+                            GradientStop { position: 0.5; color: "#c198f4" }
+                            GradientStop { position: 1; color: "#8059c1" }
+                        }
+                    }
                     Behavior on y { NumberAnimation { duration: 350; easing.type: Easing.OutCubic } }
                 }
                 Repeater {
@@ -182,6 +229,7 @@ Window {
                         required property int index
                         required property string modelData
                         x: 0; y: index*48; width: parent.width; height: 43
+                        leftPadding: 12; rightPadding: 15; topPadding: 0; bottomPadding: 0
                         hoverEnabled: true
                         onClicked: win.activeTab=index
                         background: Rectangle {
@@ -191,14 +239,18 @@ Window {
                         contentItem: RowLayout {
                             spacing: 11
                             Glyph { glyph: ["montage","media","songs","captions","profiles","projects","send","tasks","settings"][nav.index]; opacity: win.activeTab===nav.index ? 1 : 0.72 }
-                            Copy { text: nav.modelData; Layout.fillWidth: true; font.pixelSize: 15; color: win.activeTab===nav.index ? win.ink.fg : win.ink.muted }
+                            Copy { text: nav.modelData; Layout.fillWidth: true; font.pixelSize: 15; font.weight: win.activeTab===nav.index ? Font.DemiBold : Font.Medium; color: win.activeTab===nav.index ? win.ink.fg : "#b8b2c3"; Behavior on color { ColorAnimation { duration: 220 } } }
                         }
                     }
                 }
             }
             Item { Layout.fillHeight: true }
-            Copy { text: "Glass Lab"; color: win.ink.soft; font.pixelSize: 13 }
-            Copy { text: "Эксперимент · без доступа к данным"; color: win.ink.muted; font.pixelSize: 11; Layout.fillWidth: true }
+            RowLayout {
+                Layout.fillWidth: true; spacing: 7
+                Rectangle { width: 6; height: 6; radius: 3; color: "#b69ae3" }
+                Copy { text: "Glass Lab 3"; font.pixelSize: 13; font.weight: Font.Medium; color: win.ink.soft }
+                Item { Layout.fillWidth: true }
+            }
         }
     }
 
@@ -231,13 +283,42 @@ Window {
                         ColumnLayout {
                             spacing: 5
                             Copy { text: "Привет, Данил"; font.pixelSize: 15; color: win.ink.muted }
-                            Copy { text: "Что сегодня монтируем?"; font.pixelSize: 38; font.weight: Font.DemiBold }
+                            Copy { text: "Что сегодня монтируем?"; font.pixelSize: workspace.width<930 ? 30 : 38; font.weight: Font.DemiBold }
                         }
                         Item { Layout.fillWidth: true }
-                        RowLayout { spacing: 8
-                            Glyph { glyph: "media" } Copy { text: "216"; font.pixelSize: 15 } Item { width: 10 }
-                            Glyph { glyph: "songs" } Copy { text: "50"; font.pixelSize: 15 } Item { width: 10 }
-                            Glyph { glyph: "projects" } Copy { text: "161"; font.pixelSize: 15 }
+                        GlassPanel {
+                            objectName: "statsGlass"
+                            Layout.preferredWidth: 250; Layout.preferredHeight: 48
+                            Layout.alignment: Qt.AlignVCenter
+                            corner: 17; strength: 12; opticalEnabled: false
+                            RowLayout {
+                                anchors.fill: parent; anchors.leftMargin: 13; anchors.rightMargin: 13
+                                spacing: 8
+                                Repeater {
+                                    model: [
+                                        {glyph:"media", value:"216", title:"Медиатека", tab:1},
+                                        {glyph:"songs", value:"50", title:"Песни", tab:2},
+                                        {glyph:"projects", value:"161", title:"Проекты", tab:5}
+                                    ]
+                                    delegate: AbstractButton {
+                                        id: stat
+                                        required property var modelData
+                                        Layout.fillWidth: true; Layout.preferredHeight: 36
+                                        hoverEnabled: true
+                                        onClicked: win.activeTab=modelData.tab
+                                        ToolTip.visible: hovered; ToolTip.text: modelData.title
+                                        background: Rectangle {
+                                            radius: 10; color: stat.hovered ? "#21ffffff" : "transparent"
+                                            Behavior on color { ColorAnimation { duration: 200 } }
+                                        }
+                                        contentItem: RowLayout {
+                                            spacing: 6
+                                            Glyph { glyph: stat.modelData.glyph; opacity: stat.hovered ? 1 : 0.78 }
+                                            Copy { text: stat.modelData.value; font.pixelSize: 15; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     GlassPanel {
@@ -330,7 +411,7 @@ Window {
                             }
                             Copy { text: "Автоэкспорт"; font.pixelSize: 14 }
                             Item { Layout.fillWidth: true }
-                            QuietButton { text: "Создать "+(win.count1+win.count2)+" проектов   →"; prominent:true; enabled:win.count1+win.count2>0; onClicked:win.notice="Рендер не запускается: это отдельный визуальный прототип." }
+                            QuietButton { objectName: "createProjects"; text: "Создать "+win.projectLabel(win.count1+win.count2)+"  →"; prominent:true; Layout.preferredHeight: 46; enabled:win.count1+win.count2>0; onClicked:win.notice="Рендер не запускается: это отдельный визуальный прототип." }
                         }
                     }
                     Copy { text:"Недавние проекты";font.pixelSize:22;font.weight:Font.DemiBold }
@@ -348,7 +429,12 @@ Window {
                                     Copy { anchors.centerIn:parent;text:"▧";font.pixelSize:32;color:"#878295" }
                                 }
                                 Copy { x:2;y:88;width:parent.width-4;text:modelData;font.pixelSize:15;font.weight:Font.DemiBold }
-                                Copy { x:2;y:108;width:parent.width-4;text:["Unison Muz  ·  Сегодня","Green Music  ·  Вчера","Unison Muz  ·  Вчера"][index];font.pixelSize:12;color:win.ink.muted }
+                                RowLayout {
+                                    x:2; y:108; width:parent.width-4; spacing: 6
+                                    Rectangle { width: 7; height: 7; radius: 4; color: index===1 ? "#6ec6a6" : "#bfa2ee" }
+                                    Copy { text: index===1 ? "Green Music" : "Unison Muz"; font.pixelSize:13; font.weight:Font.Medium; color:win.ink.soft; Layout.fillWidth:true }
+                                    Copy { text:index===0?"Сегодня":"Вчера";font.pixelSize:12;color:win.ink.muted }
+                                }
                             }
                         }
                     }
