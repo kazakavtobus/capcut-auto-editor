@@ -11,7 +11,7 @@ Window {
     minimumWidth: 1050; minimumHeight: 790
     visible: true
     color: "#0b0b10"
-    title: "TikTok Factory · Glass Lab 4"
+    title: "TikTok Factory · Glass Lab 5"
     property bool motionEnabled: true
     property bool glassEnabled: true
     readonly property bool ambientReady: violet.status === Image.Ready
@@ -121,6 +121,7 @@ Window {
         property real fixedWidth: 0
         implicitWidth: fixedWidth>0 ? fixedWidth : Math.max(40, caption.implicitWidth+32)
         implicitHeight: 43
+        padding: 0
         hoverEnabled: true
         scale: down ? 0.975 : hovered ? (prominent ? 1.012 : 1.025) : 1
         Behavior on scale { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
@@ -138,9 +139,9 @@ Window {
                 opacity: control.enabled ? 1 : 0.42
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: control.hovered ? "#dc30263f" : "#c4262032"; Behavior on color { ColorAnimation { duration: 260 } } }
-                    GradientStop { position: 0.55; color: control.hovered ? "#ed493466" : "#d23b2b50"; Behavior on color { ColorAnimation { duration: 260 } } }
-                    GradientStop { position: 1; color: control.hovered ? "#f77351a1" : "#e85e4185"; Behavior on color { ColorAnimation { duration: 260 } } }
+                    GradientStop { position: 0; color: control.hovered ? "#7653c0" : "#6542ab"; Behavior on color { ColorAnimation { duration: 260 } } }
+                    GradientStop { position: 0.55; color: control.hovered ? "#9469db" : "#8458ca"; Behavior on color { ColorAnimation { duration: 260 } } }
+                    GradientStop { position: 1; color: control.hovered ? "#b18ce9" : "#a479da"; Behavior on color { ColorAnimation { duration: 260 } } }
                 }
             }
         }
@@ -153,24 +154,29 @@ Window {
                 font.pixelSize: 14; font.weight: Font.DemiBold
                 horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
             }
-            RowLayout {
+            Item {
                 visible: control.quantity >= 0
                 anchors.fill: parent
-                anchors.leftMargin: 7; anchors.rightMargin: 7; spacing: 10
                 Copy {
                     objectName: "createCaption"
-                    text: "Создать проекты"; font.pixelSize: 14; font.weight: Font.DemiBold
-                    Layout.fillWidth: true; verticalAlignment: Text.AlignVCenter
-                    color: control.enabled ? win.ink.fg : win.ink.muted
+                    x: 18; width: parent.width-18-90; height: parent.height
+                    text: "Создать проекты"; font.pixelSize: 15; font.weight: Font.DemiBold
+                    verticalAlignment: Text.AlignVCenter
+                    color: control.enabled ? "#ffffff" : win.ink.muted
                 }
-                Copy {
-                    objectName: "createCount"
-                    text: String(Math.max(0,control.quantity)); font.pixelSize: 15; font.weight: Font.DemiBold
-                    Layout.preferredWidth: 30; Layout.minimumWidth: 30; Layout.maximumWidth: 30
-                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                    color: "#e4d3ff"
+                Rectangle {
+                    anchors.right: parent.right; anchors.rightMargin: 44
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 40; height: 28; radius: 9; color: "#24ffffff"
+                    Copy {
+                        objectName: "createCount"
+                        anchors.centerIn: parent; width: 30; height: 28
+                        text: String(Math.max(0,control.quantity)); font.pixelSize: 15; font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        color: "#ffffff"
+                    }
                 }
-                Glyph { glyph: "arrow"; Layout.preferredWidth: 18; Layout.preferredHeight: 18 }
+                Glyph { glyph: "arrow"; anchors.right: parent.right; anchors.rightMargin: 17; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18 }
             }
         }
     }
@@ -272,7 +278,7 @@ Window {
             RowLayout {
                 Layout.fillWidth: true; spacing: 7
                 Rectangle { width: 6; height: 6; radius: 3; color: "#b69ae3" }
-                Copy { text: "Glass Lab 4"; font.pixelSize: 13; font.weight: Font.Medium; color: win.ink.soft }
+                Copy { text: "Glass Lab 5"; font.pixelSize: 13; font.weight: Font.Medium; color: win.ink.soft }
                 Item { Layout.fillWidth: true }
             }
         }
@@ -281,7 +287,7 @@ Window {
     Item {
         id: workspace
         x: sidebar.x+sidebar.width+32; y: 24
-        width: win.width-x-34; height: win.height-y-24
+        width: win.width-x-34; height: win.height-y-26
         ColumnLayout {
             anchors.fill: parent; spacing: 22
             RowLayout {
@@ -458,26 +464,36 @@ Window {
                             }
                             Copy { text: "Автоэкспорт"; font.pixelSize: 14 }
                             Item { Layout.fillWidth: true }
-                            QuietButton { objectName: "createProjects"; text: "Создать "+win.projectLabel(win.count1+win.count2); quantity: win.count1+win.count2; fixedWidth: 235; prominent:true; Layout.preferredWidth: 235; Layout.minimumWidth: 235; Layout.maximumWidth: 235; Layout.preferredHeight: 46; enabled:win.count1+win.count2>0; onClicked:win.notice="Рендер не запускается: это отдельный визуальный прототип." }
+                            QuietButton { objectName: "createProjects"; text: "Создать "+win.projectLabel(win.count1+win.count2); quantity: win.count1+win.count2; fixedWidth: 258; prominent:true; Layout.preferredWidth: 258; Layout.minimumWidth: 258; Layout.maximumWidth: 258; Layout.preferredHeight: 50; enabled:win.count1+win.count2>0; onClicked:win.notice="Рендер не запускается: это отдельный визуальный прототип." }
                         }
                     }
                     Copy { text:"Недавние проекты";font.pixelSize:22;font.weight:Font.DemiBold }
                     RowLayout {
-                        Layout.fillWidth: true; spacing: 12
+                        id: recentRow
+                        objectName: "recentRow"
+                        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 145; spacing: 12
                         Repeater {
                             model: ["Ночной город","Тихий снег","Она не из тех"]
                             delegate: Item {
                                 required property int index
                                 required property string modelData
-                                Layout.fillWidth: true; Layout.preferredHeight: 126
+                                Layout.fillWidth: true; Layout.fillHeight: true
                                 Rectangle {
-                                    anchors.top:parent.top; width:parent.width;height:80;radius:14
-                                    gradient: Gradient { GradientStop {position:0;color:["#333b4c","#43404c","#2d3940"][index]} GradientStop {position:1;color:"#14151c"} }
-                                    Copy { anchors.centerIn:parent;text:"▧";font.pixelSize:32;color:"#878295" }
+                                    id: recentArt
+                                    anchors.top:parent.top; width:parent.width;height:Math.max(85,parent.height-50);radius:17
+                                    border.color: "#25e2d5ff"; clip: true
+                                    Image {
+                                        anchors.fill: parent; anchors.margins: 1
+                                        source: "art/preview"+index+".svg"; fillMode: Image.PreserveAspectCrop
+                                    }
+                                    Rectangle { anchors.bottom:parent.bottom; anchors.right:parent.right; anchors.margins:10; width:42;height:30;radius:9;color:"#a5181422"; Glyph { anchors.centerIn:parent;glyph:"play" } }
+                                    HoverHandler { id:recentHover }
+                                    Rectangle { anchors.fill:parent;radius:17;color:"#20ffffff";opacity:recentHover.hovered?1:0;Behavior on opacity { NumberAnimation { duration:220 } } }
+                                    TapHandler { onTapped: win.activeTab=5 }
                                 }
-                                Copy { x:2;y:88;width:parent.width-4;text:modelData;font.pixelSize:15;font.weight:Font.DemiBold }
+                                Copy { x:2;y:recentArt.height+8;width:parent.width-4;text:modelData;font.pixelSize:15;font.weight:Font.DemiBold }
                                 RowLayout {
-                                    x:2; y:108; width:parent.width-4; spacing: 6
+                                    x:2; y:recentArt.height+30; width:parent.width-4; spacing: 6
                                     Rectangle { width: 7; height: 7; radius: 4; color: index===1 ? "#6ec6a6" : "#bfa2ee" }
                                     Copy { text: index===1 ? "Green Music" : "Unison Muz"; font.pixelSize:13; font.weight:Font.Medium; color:win.ink.soft; Layout.fillWidth:true }
                                     Copy { text:index===0?"Сегодня":"Вчера";font.pixelSize:12;color:win.ink.muted }
@@ -485,7 +501,6 @@ Window {
                             }
                         }
                     }
-                    Item { Layout.fillHeight: true }
                 }
                 ColumnLayout {
                     anchors.fill: parent; spacing: 18

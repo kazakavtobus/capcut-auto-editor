@@ -83,13 +83,15 @@ def main():
                 if stats is None or float(stats.property('width'))<230:raise RuntimeError('Statistics capsule missing or too narrow')
                 if create is None or 'Создать 5 проектов' not in create.property('text'):raise RuntimeError('Primary action label invalid')
                 report['primary_width']=float(create.property('width'))
-                if abs(report['primary_width']-235)>1:raise RuntimeError('Primary button width is not stable')
+                if abs(report['primary_width']-258)>1:raise RuntimeError('Primary button width is not stable')
                 report['count_geometry_initial']=geometry()
-                if any(abs(a-b)>1 for a,b in zip(report['count_geometry_initial'][:4],[235,7,30,38])):
+                if report['count_geometry_initial'][1]<16:raise RuntimeError('Primary button caption padding too small')
+                if visual_item('recentRow').height()<145:raise RuntimeError('Recent projects area too short')
+                if any(abs(a-b)>1 for a,b in zip(report['count_geometry_initial'][:4],[258,7,30,38])):
                     # The caption's exact x may include style padding; require
                     # stable geometry rather than a platform-specific offset.
                     g=report['count_geometry_initial']
-                    if abs(g[0]-235)>1 or abs(g[2]-30)>1 or abs(g[3]-38)>1:raise RuntimeError('Unexpected fixed counter widths: '+str(g))
+                    if abs(g[0]-258)>1 or abs(g[2]-30)>1 or abs(g[3]-38)>1:raise RuntimeError('Unexpected fixed counter widths: '+str(g))
                 obj.setProperty('count1',1);obj.setProperty('count2',1)
                 QTimer.singleShot(500,lambda:advance(10))
                 return
