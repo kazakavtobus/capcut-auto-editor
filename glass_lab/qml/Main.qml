@@ -70,12 +70,16 @@ Window {
         }
     }
 
-    component Glyph: Image {
+    component Glyph: Item {
+        id: glyphBox
         property string glyph: "montage"
-        source: "icons/"+glyph+".svg"
-        sourceSize: Qt.size(48,48)
-        fillMode: Image.PreserveAspectFit
         implicitWidth: 20; implicitHeight: 20
+        Image {
+            anchors.fill: parent
+            source: "icons/"+glyphBox.glyph+".svg"
+            sourceSize: Qt.size(48,48)
+            fillMode: Image.PreserveAspectFit
+        }
     }
 
     component Copy: Text {

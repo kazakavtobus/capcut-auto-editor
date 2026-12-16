@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, QTimer, QUrl
 from PySide6.QtGui import QGuiApplication, QFontDatabase
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
+from PySide6 import QtSvg  # bundle the SVG image plugin dependencies in the portable build
 import shiboken6
 
 def main():
@@ -42,6 +43,8 @@ def main():
         try:
             if stage==0:
                 capture('glass-montage')
+                glow=window.findChild(QObject,'violetGlow')
+                if glow is None or glow.property('status') != 1:raise RuntimeError('Ambient SVG image did not load')
                 report['shaders']={}
                 for name in ('navGlass','playerGlass','actionGlass'):
                     glass=window.findChild(QObject,name)
