@@ -8,7 +8,7 @@ import LiquidGlass
 Window {
     id: win
     width: 1440; height: 900
-    minimumWidth: 1050; minimumHeight: 710
+    minimumWidth: 1050; minimumHeight: 790
     visible: true
     color: "#0b0b10"
     title: "TikTok Factory · Glass Lab"
@@ -22,7 +22,7 @@ Window {
     property int count1: 3
     property int count2: 2
     property string notice: ""
-    property var palette: ({fg:"#f3f1f8", muted:"#a7a4b4", soft:"#d3c4f1", accent:"#a98bdf"})
+    property var ink: ({fg:"#f3f1f8", muted:"#a7a4b4", soft:"#d3c4f1", accent:"#a98bdf"})
     // The animation is deliberately slow, and can be disabled or paused while minimized.
     NumberAnimation on phase {
         from: 0; to: 6.283185307; duration: 36000
@@ -77,7 +77,7 @@ Window {
     }
 
     component Copy: Text {
-        color: win.palette.fg; font.family: uiFont
+        color: win.ink.fg; font.family: uiFont
         font.pixelSize: 16; renderType: Text.QtRendering
         elide: Text.ElideRight
     }
@@ -100,7 +100,7 @@ Window {
         }
         contentItem: Copy {
             id: caption; text: control.text
-            color: control.enabled ? win.palette.fg : win.palette.muted
+            color: control.enabled ? win.ink.fg : win.ink.muted
             font.pixelSize: 14; font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
@@ -164,14 +164,14 @@ Window {
                     }
                     contentItem: RowLayout {
                         spacing: 12
-                        Copy { text: ["▣","▧","♫","≡","◇","▤","↗","◷","⚙"][nav.index]; font.pixelSize: 17; color: win.activeTab===nav.index ? "#e4d2ff" : win.palette.muted }
-                        Copy { text: nav.modelData; Layout.fillWidth: true; font.pixelSize: 15; color: win.activeTab===nav.index ? win.palette.fg : win.palette.muted }
+                        Copy { text: ["▣","▧","♫","≡","◇","▤","↗","◷","⚙"][nav.index]; font.pixelSize: 17; color: win.activeTab===nav.index ? "#e4d2ff" : win.ink.muted }
+                        Copy { text: nav.modelData; Layout.fillWidth: true; font.pixelSize: 15; color: win.activeTab===nav.index ? win.ink.fg : win.ink.muted }
                     }
                 }
             }
             Item { Layout.fillHeight: true }
-            Copy { text: "Glass Lab"; color: win.palette.soft; font.pixelSize: 13 }
-            Copy { text: "Эксперимент · без доступа к данным"; color: win.palette.muted; font.pixelSize: 11; Layout.fillWidth: true }
+            Copy { text: "Glass Lab"; color: win.ink.soft; font.pixelSize: 13 }
+            Copy { text: "Эксперимент · без доступа к данным"; color: win.ink.muted; font.pixelSize: 11; Layout.fillWidth: true }
         }
     }
 
@@ -183,16 +183,16 @@ Window {
             anchors.fill: parent; spacing: 22
             RowLayout {
                 Layout.fillWidth: true
-                Copy { text: win.activeTab===8 ? "Настройки стекла" : "Монтаж"; font.pixelSize: 15; color: win.palette.muted }
+                Copy { text: win.activeTab===8 ? "Настройки стекла" : "Монтаж"; font.pixelSize: 15; color: win.ink.muted }
                 Item { Layout.fillWidth: true }
                 Rectangle { width: 7; height: 7; radius: 4; color: "#87c9ae" }
-                Copy { text: "Готов к работе"; font.pixelSize: 13; color: win.palette.muted }
+                Copy { text: "Демо-режим"; font.pixelSize: 13; color: win.ink.muted }
                 QuietButton { text: win.motionEnabled ? "Ⅱ" : "▶"; onClicked: win.motionEnabled=!win.motionEnabled; ToolTip.visible: hovered; ToolTip.text: "Анимация фона" }
             }
             Item {
                 Layout.fillWidth: true; Layout.fillHeight: true
                 ColumnLayout {
-                    anchors.fill: parent; spacing: 19
+                    anchors.fill: parent; spacing: 14
                     opacity: win.activeTab===0 ? 1 : 0
                     visible: opacity>0.005
                     enabled: win.activeTab===0
@@ -201,11 +201,11 @@ Window {
                         Layout.fillWidth: true
                         ColumnLayout {
                             spacing: 5
-                            Copy { text: "Привет, Данил"; font.pixelSize: 15; color: win.palette.muted }
+                            Copy { text: "Привет, Данил"; font.pixelSize: 15; color: win.ink.muted }
                             Copy { text: "Что сегодня монтируем?"; font.pixelSize: 38; font.weight: Font.DemiBold }
                         }
                         Item { Layout.fillWidth: true }
-                        Copy { text: "▧  216     ♫  50     ▤  161"; font.pixelSize: 15; color: win.palette.soft }
+                        Copy { text: "▧  216     ♫  50     ▤  161"; font.pixelSize: 15; color: win.ink.soft }
                     }
                     GlassPanel {
                         objectName: "playerGlass"
@@ -222,7 +222,7 @@ Window {
                             ColumnLayout {
                                 spacing: 5; Layout.preferredWidth: 188
                                 Copy { text: "voidlove — Юбочка"; font.pixelSize: 19; font.weight: Font.DemiBold }
-                                Copy { text: "00:"+String(Math.floor(win.playhead*20)).padStart(2,"0")+" / 00:20"; font.pixelSize: 13; color: win.palette.muted }
+                                Copy { text: "00:"+String(Math.floor(win.playhead*20)).padStart(2,"0")+" / 00:20"; font.pixelSize: 13; color: win.ink.muted }
                             }
                             Item {
                                 id: waveform
@@ -271,7 +271,7 @@ Window {
                                     ColumnLayout {
                                         Layout.fillWidth: true; spacing: 5
                                         Copy { text: modelData; font.pixelSize: 18; font.weight: Font.DemiBold }
-                                        Copy { text: index===0?"Свой стиль":"Green Phantom"; font.pixelSize: 13; color: win.palette.muted }
+                                        Copy { text: index===0?"Свой стиль":"Green Phantom"; font.pixelSize: 13; color: win.ink.muted }
                                     }
                                     QuietButton { text: "−"; onClicked: { if(index===0)win.count1=Math.max(0,win.count1-1);else win.count2=Math.max(0,win.count2-1) } }
                                     Copy { text: index===0?win.count1:win.count2; font.pixelSize: 22; font.weight: Font.DemiBold }
@@ -308,14 +308,14 @@ Window {
                             delegate: Item {
                                 required property int index
                                 required property string modelData
-                                Layout.fillWidth: true; Layout.preferredHeight: 140
+                                Layout.fillWidth: true; Layout.preferredHeight: 126
                                 Rectangle {
-                                    anchors.top:parent.top; width:parent.width;height:94;radius:14
+                                    anchors.top:parent.top; width:parent.width;height:80;radius:14
                                     gradient: Gradient { GradientStop {position:0;color:["#333b4c","#43404c","#2d3940"][index]} GradientStop {position:1;color:"#14151c"} }
                                     Copy { anchors.centerIn:parent;text:"▧";font.pixelSize:32;color:"#878295" }
                                 }
-                                Copy { x:2;y:103;width:parent.width-4;text:modelData;font.pixelSize:15;font.weight:Font.DemiBold }
-                                Copy { x:2;y:123;width:parent.width-4;text:["Unison Muz  ·  Сегодня","Green Music  ·  Вчера","Unison Muz  ·  Вчера"][index];font.pixelSize:12;color:win.palette.muted }
+                                Copy { x:2;y:88;width:parent.width-4;text:modelData;font.pixelSize:15;font.weight:Font.DemiBold }
+                                Copy { x:2;y:108;width:parent.width-4;text:["Unison Muz  ·  Сегодня","Green Music  ·  Вчера","Unison Muz  ·  Вчера"][index];font.pixelSize:12;color:win.ink.muted }
                             }
                         }
                     }
@@ -327,7 +327,7 @@ Window {
                     visible: opacity>0.005; enabled: win.activeTab===8
                     Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
                     Copy { text:"Настройки стекла";font.pixelSize:38;font.weight:Font.DemiBold }
-                    Copy { text:"Сравни материал с фоном и оцени плавность.";color:win.palette.muted }
+                    Copy { text:"Сравни материал с фоном и оцени плавность.";color:win.ink.muted }
                     RowLayout {
                         QuietButton { text:win.glassEnabled?"Шейдер включён":"Шейдер выключен"; selected:win.glassEnabled;onClicked:win.glassEnabled=!win.glassEnabled }
                         QuietButton { text:win.motionEnabled?"Фон движется":"Фон на паузе";selected:win.motionEnabled;onClicked:win.motionEnabled=!win.motionEnabled }
