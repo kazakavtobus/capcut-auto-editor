@@ -14,6 +14,8 @@ Window {
     title: "TikTok Factory · Glass Lab 2"
     property bool motionEnabled: true
     property bool glassEnabled: true
+    readonly property bool ambientReady: violet.status === Image.Ready
+    readonly property int ambientStatusCode: Number(violet.status)
     property real phase: 0
     property real pointerX: 0
     property real pointerY: 0

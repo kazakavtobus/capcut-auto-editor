@@ -43,8 +43,10 @@ def main():
         try:
             if stage==0:
                 capture('glass-montage')
-                glow=window.findChild(QObject,'violetGlow')
-                if glow is None or glow.property('status') != 1:raise RuntimeError('Ambient SVG image did not load')
+                # QQuickImageBase::Status is not convertible through PySide's
+                # QObject.property(). Read the QML boolean and int bridge instead.
+                report['ambient_status']=int(obj.property('ambientStatusCode'))
+                if not obj.property('ambientReady'):raise RuntimeError('Ambient SVG image did not load; status '+str(report['ambient_status']))
                 report['shaders']={}
                 for name in ('navGlass','playerGlass','actionGlass'):
                     glass=window.findChild(QObject,name)
@@ -80,9 +82,11 @@ def main():
                 if report['ambient_pixel_delta']<0.3:raise RuntimeError('Ambient state did not change')
                 # Prove the running animation, not just two forced static states.
                 obj.setProperty('motionEnabled',True)
+            elif stage==3:
+                # Both captures must be from the running animation, after resume.
                 report['live_phase_start']=float(obj.property('phase'))
                 capture('motion-start')
-            elif stage==3:
+            elif stage==4:
                 capture('motion-end')
                 report['live_phase_end']=float(obj.property('phase'))
                 if abs(report['live_phase_end']-report['live_phase_start'])<0.08:raise RuntimeError('Live background animation is stalled')
