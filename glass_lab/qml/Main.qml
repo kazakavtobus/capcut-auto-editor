@@ -112,6 +112,8 @@ Window {
         property alias shaderLog: optical.shaderLog
         property real strength: 35
         property bool hoverable: false
+        property real lightX: hoverable && hover.hovered ? hover.point.position.x/Math.max(1,width)-0.5 : -0.2
+        Behavior on lightX { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
         default property alias body: content.data
         GlassSurface {
             id: optical
@@ -122,8 +124,7 @@ Window {
             radius: panel.corner
             dark: true
             tintAmount: panel.strength
-            light: panel.hoverable && hover.hovered ? Qt.point(hover.point.position.x/Math.max(1,panel.width)-0.5,-0.94) : Qt.point(-0.2,-0.98)
-            Behavior on light { PointAnimation { duration: 280; easing.type: Easing.OutCubic } }
+            light: Qt.point(panel.lightX,-0.96)
         }
         HoverHandler { id: hover; enabled: panel.hoverable }
         Item { id: content; anchors.fill: parent }
