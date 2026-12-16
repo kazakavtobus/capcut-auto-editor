@@ -3,12 +3,96 @@ import argparse
 from pathlib import Path
 import sys
 import json
-from PySide6.QtCore import QObject, QTimer, QUrl, QPointF
-from PySide6.QtGui import QGuiApplication, QFontDatabase, QIcon
+from PySide6.QtCore import QObject, QTimer, QUrl, QPointF, QRectF, Qt, Slot, Signal, Property
+from PySide6.QtGui import QGuiApplication, QFontDatabase, QIcon, QPainterPath, QRegion, QDesktopServices
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from PySide6 import QtSvg  # bundle the SVG image plugin dependencies in the portable build
 import shiboken6
+
+class WindowBridge(QObject):
+    changed=Signal()
+
+    def __init__(self,root):
+        super().__init__()
+        self.window=None
+        self.manager=QNetworkAccessManager(self)
+        self._checking=False
+        self._update_url=''
+        self._status='Glass Lab 6 · отдельный тестовый канал'
+        build=root/'qml'/'art'/'build.txt'
+        self.revision=build.read_text(encoding='utf-8-sig').strip() if build.is_file() else ''
+
+    @Property(str,notify=changed)
+    def updateStatus(self):return self._status
+
+    @Property(bool,notify=changed)
+    def checking(self):return self._checking
+
+    @Property(bool,notify=changed)
+    def updateAvailable(self):return bool(self._update_url)
+
+    def attach(self,window):
+        self.window=window
+        window.widthChanged.connect(self.roundWindow)
+        window.heightChanged.connect(self.roundWindow)
+        window.visibilityChanged.connect(self.roundWindow)
+        QTimer.singleShot(0,self.roundWindow)
+
+    def roundWindow(self,*_):
+        if self.window is None:return
+        win=self.window
+        if win.windowState() in (Qt.WindowMaximized,Qt.WindowFullScreen):
+            win.setMask(QRegion())
+            return
+        path=QPainterPath()
+        path.addRoundedRect(QRectF(0,0,win.width(),win.height()),18,18)
+        win.setMask(QRegion(path.toFillPolygon().toPolygon()))
+
+    @Slot()
+    def moveWindow(self):
+        if self.window is not None:self.window.startSystemMove()
+
+    @Slot(int)
+    def resizeWindow(self,edges):
+        if self.window is not None:self.window.startSystemResize(Qt.Edge(edges))
+
+    @Slot()
+    def checkUpdates(self):
+        if self._checking:return
+        self._checking=True
+        self._update_url=''
+        self._status='Проверяем успешные сборки GitHub…'
+        self.changed.emit()
+        request=QNetworkRequest(QUrl('https://api.github.com/repos/kazakavtobus/capcut-auto-editor/actions/workflows/glass-lab.yml/runs?branch=factory-glass-lab&status=success&per_page=10'))
+        request.setRawHeader(b'Accept',b'application/vnd.github+json')
+        request.setRawHeader(b'User-Agent',b'TikTok-Factory-Glass-Lab')
+        request.setTransferTimeout(15000)
+        reply=self.manager.get(request)
+        reply.finished.connect(lambda:self._finish(reply))
+
+    def _finish(self,reply):
+        try:
+            if reply.error()!=QNetworkReply.NetworkError.NoError:raise RuntimeError(reply.errorString())
+            data=json.loads(bytes(reply.readAll()))
+            runs=data.get('workflow_runs',[])
+            if not runs:self._status='Успешные сборки не найдены.'
+            elif runs[0].get('head_sha')==self.revision:self._status='Установлена последняя успешная сборка.'
+            else:
+                run_id=int(runs[0]['id'])
+                self._update_url='https://github.com/kazakavtobus/capcut-auto-editor/actions/runs/'+str(run_id)
+                self._status='Доступна проверенная сборка. Скачивание вручную.'
+        except Exception:
+            self._status='Не удалось проверить GitHub. Повтори попытку позже.'
+        finally:
+            reply.deleteLater()
+            self._checking=False
+            self.changed.emit()
+
+    @Slot()
+    def openUpdate(self):
+        if self._update_url:QDesktopServices.openUrl(QUrl(self._update_url))
 
 def main():
     parser=argparse.ArgumentParser()
@@ -35,10 +119,13 @@ def main():
     engine.warnings.connect(record_qml_warnings)
     engine.addImportPath(str(root/'vendor'/'qt'))
     engine.rootContext().setContextProperty('uiFont',font)
+    bridge=WindowBridge(root)
+    engine.rootContext().setContextProperty('windowBridge',bridge)
     engine.load(QUrl.fromLocalFile(str(root/'qml'/'Main.qml')))
     if not engine.rootObjects():return 1
     obj=engine.rootObjects()[0]
     window=shiboken6.wrapInstance(shiboken6.getCppPointer(obj)[0],QQuickWindow)
+    bridge.attach(window)
     if not args.grab:return app.exec()
     out=args.grab;out.mkdir(parents=True,exist_ok=True)
     obj.setProperty('motionEnabled',False)
@@ -193,6 +280,9 @@ def main():
                 button=window.findChild(QObject,'createProjects')
                 if not obj.property('navInsetOk') or not stats.property('visible') or not button.property('visible'):raise RuntimeError('Compact layout lost navigation or controls')
                 report['compact_size']=[window.width(),window.height()]
+                for i in range(3):
+                    if not visual_item('windowControl'+str(i)).isVisible():raise RuntimeError('Custom window control missing')
+                report['window_controls']=3
                 report['pages']=[]
                 obj.setProperty('activeTab',1)
                 QTimer.singleShot(800,lambda:advance(21))
@@ -204,6 +294,30 @@ def main():
                 if not page.isVisible() or page.width()<650 or page.height()<500:raise RuntimeError('Invalid page geometry: '+name)
                 capture('page-'+str(tab)+'-compact')
                 report['pages'].append({'tab':tab,'size':[page.width(),page.height()]})
+                if tab==3:
+                    portrait=visual_item('portraitPreview')
+                    ratio=portrait.height()/portrait.width()
+                    if abs(ratio-16/9)>0.005:raise RuntimeError('Portrait preview ratio invalid: '+str(ratio))
+                    report['portrait_ratio']=ratio
+                if tab==6:
+                    from PySide6.QtTest import QTest
+                    def click_item(name):
+                        item=visual_item(name)
+                        pt=item.mapToScene(QPointF(item.width()/2,item.height()/2)).toPoint()
+                        QTest.mouseClick(window,Qt.LeftButton,Qt.NoModifier,pt)
+                    click_item('deliveryRow0')
+                    click_item('deliveryRow1')
+                    if page.property('selectionCount')!=2:raise RuntimeError('Delivery multi-selection failed')
+                    capture('delivery-two-selected')
+                    click_item('deliverySelectAll')
+                    if page.property('selectionCount')!=4:raise RuntimeError('Delivery select all failed')
+                    capture('delivery-all-selected')
+                    click_item('deliverySelectAll')
+                    if page.property('selectionCount')!=0:raise RuntimeError('Delivery clear selection failed')
+                    report['delivery_multiselect']='ok'
+                if tab==8:
+                    if not visual_item('checkUpdates').isVisible():raise RuntimeError('Update check button missing')
+                    report['update_control']='ok'
                 if tab<8:
                     obj.setProperty('activeTab',tab+1)
                     QTimer.singleShot(800,lambda:advance(stage+1))
