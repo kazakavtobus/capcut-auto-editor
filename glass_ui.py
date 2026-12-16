@@ -1,8 +1,8 @@
 """Glass-inspired native Qt surfaces, subtle motion and safe playback shortcuts."""
 from PySide6.QtCore import Qt, QObject, QEvent, Property, QPropertyAnimation, QEasingCurve, QRectF, QProcess, Signal, QSize, QPointF, QPoint
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QRadialGradient, QLinearGradient, QPen, QPixmap, QFont, QFontDatabase, QRawFont
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QRadialGradient, QLinearGradient, QPen, QPixmap, QFont, QFontDatabase, QRawFont, QRegion
 from PySide6.QtWidgets import (QApplication,QWidget,QPushButton,QLineEdit,QTextEdit,QPlainTextEdit,
-    QAbstractSpinBox,QAbstractItemView,QComboBox,QSizePolicy,QCheckBox,QGraphicsOpacityEffect,QFrame,QLabel,QHBoxLayout)
+    QAbstractSpinBox,QAbstractItemView,QComboBox,QSizePolicy,QCheckBox,QGraphicsOpacityEffect,QFrame,QLabel,QHBoxLayout,QTableWidget,QStyledItemDelegate,QStyle,QMenu,QButtonGroup,QHeaderView)
 import array, math, sys
 from pathlib import Path
 
@@ -50,16 +50,16 @@ class GlassBackdrop(QWidget):
             q=QPainter(pix);q.setRenderHint(QPainter.Antialiasing)
             if not dark():q.fillRect(0,0,w,h,QColor('#f5f6f8'))
             else:
-                base=QLinearGradient(0,0,w,h);base.setColorAt(0,QColor('#15102b'));base.setColorAt(.55,QColor('#0c0b19'));base.setColorAt(1,QColor('#231036'));q.fillRect(0,0,w,h,base)
-                for x,y,r,color in ((.96,.72,.56,QColor(137,40,198,120)),(.59,.02,.57,QColor(68,66,182,105)),(.03,.24,.42,QColor(99,47,190,115)),(.12,1.10,.40,QColor(122,40,167,90))):
+                base=QLinearGradient(0,0,w,h);base.setColorAt(0,QColor('#181a21'));base.setColorAt(.55,QColor('#101116'));base.setColorAt(1,QColor('#1e1724'));q.fillRect(0,0,w,h,base)
+                for x,y,r,color in ((.96,.76,.55,QColor(99,43,123,83)),(.57,.02,.53,QColor(60,77,112,86)),(.02,.24,.46,QColor(88,63,109,66)),(.12,1.10,.40,QColor(97,46,99,51))):
                     halo=QRadialGradient(w*x,h*y,max(w,h)*r);halo.setColorAt(0,color);halo.setColorAt(1,QColor(0,0,0,0));q.fillRect(0,0,w,h,halo)
                 # A distant, softly glowing optical ribbon along the far-right edge.
                 q.setPen(Qt.NoPen)
                 ribbon=QPainterPath(QPointF(w*.61,h*1.04));ribbon.cubicTo(w*.82,h*.93,w*.98,h*.80,w*1.015,h*.28);ribbon.lineTo(w*1.03,h*1.03);ribbon.closeSubpath()
-                fill=QLinearGradient(w*.65,h,w,h*.46);fill.setColorAt(0,QColor(57,27,83,0));fill.setColorAt(.60,QColor(103,46,149,28));fill.setColorAt(1,QColor(185,100,235,62));q.fillPath(ribbon,fill)
+                fill=QLinearGradient(w*.65,h,w,h*.46);fill.setColorAt(0,QColor(57,27,83,0));fill.setColorAt(.60,QColor(103,46,149,28));fill.setColorAt(1,QColor(158,109,187,45));q.fillPath(ribbon,fill)
                 edge=QPainterPath(QPointF(w*.61,h*1.04));edge.cubicTo(w*.82,h*.93,w*.98,h*.80,w*1.015,h*.28)
                 for width,alpha in ((46,5),(26,8),(12,13),(4,30),(1,94)):
-                    pen=QPen(QColor(193,117,239,alpha),width);pen.setCapStyle(Qt.RoundCap);q.setPen(pen);q.drawPath(edge)
+                    pen=QPen(QColor(169,127,204,alpha),width);pen.setCapStyle(Qt.RoundCap);q.setPen(pen);q.drawPath(edge)
             q.end();self._cache=pix;self._key=key
             # A blurred copy of the actual background, cached per size / DPI.
             small=pix.toImage().scaled(max(1,w//14),max(1,h//14),Qt.IgnoreAspectRatio,Qt.SmoothTransformation)
@@ -68,7 +68,21 @@ class GlassBackdrop(QWidget):
         p.drawPixmap(0,0,self._cache)
 
 class GlassSurface(QFrame):
-    """A translucent surface with a real, antialiased specular edge inside the UI."""
+    """Spatially aligned frosted surface; only interactive cards animate."""
+    def __init__(self,parent=None):
+        super().__init__(parent);self._shine=0.
+        self._motion=QPropertyAnimation(self,b'shine',self);self._motion.setDuration(240);self._motion.setEasingCurve(QEasingCurve.OutCubic)
+    def get_shine(self):return self._shine
+    def set_shine(self,value):self._shine=float(value);self.update()
+    shine=Property(float,get_shine,set_shine)
+    def hover_to(self,value):
+        self._motion.stop();self._motion.setStartValue(self._shine);self._motion.setEndValue(float(value));self._motion.start()
+    def enterEvent(self,e):
+        super().enterEvent(e)
+        if self.objectName() in ('accountTile','recentCard','projectRow','songRow','exportRow'):self.hover_to(1)
+    def leaveEvent(self,e):
+        super().leaveEvent(e)
+        if self._shine or self._motion.state()==QPropertyAnimation.State.Running:self.hover_to(0)
     def paintEvent(self,event):
         super().paintEvent(event)
         if not dark():return
@@ -83,7 +97,7 @@ class GlassSurface(QFrame):
         while root is not None and not isinstance(root,GlassBackdrop):root=root.parentWidget()
         if root is not None and root.frost is not None:
             origin=self.mapTo(root,QPoint(0,0));p.drawPixmap(QRectF(self.rect()),root.frost,QRectF(origin.x(),origin.y(),self.width(),self.height()))
-            p.fillPath(path,QColor(12,9,24,125 if name=='sidebar' else 70))
+            p.fillPath(path,QColor(18,19,25,100 if name=='sidebar' else 48))
             # Displace the sampled artwork near the glass lip to give the edge depth.
             if self.width()>24 and self.height()>24:
                 p.setOpacity(.34)
@@ -91,18 +105,20 @@ class GlassSurface(QFrame):
                 p.drawPixmap(QRectF(0,self.height()-8,self.width(),8),root.frost,QRectF(origin.x()-3,origin.y()+self.height()-16,self.width(),16))
                 p.setOpacity(1.)
         light=QLinearGradient(0,0,r.width(),r.height())
-        light.setColorAt(0,QColor(183,167,255,31));light.setColorAt(.28,QColor(124,101,227,12));light.setColorAt(.66,QColor(55,30,113,6));light.setColorAt(1,QColor(194,83,251,26))
+        light.setColorAt(0,QColor(230,235,255,35));light.setColorAt(.28,QColor(152,163,203,10));light.setColorAt(.66,QColor(48,41,70,6));light.setColorAt(1,QColor(173,112,207,18))
         p.fillPath(path,light);p.setClipping(False)
         outline=QLinearGradient(0,0,r.width()*.4,r.height())
-        outline.setColorAt(0,QColor(217,199,255,125));outline.setColorAt(.43,QColor(144,112,206,27));outline.setColorAt(1,QColor(203,114,252,76))
+        outline.setColorAt(0,QColor(235,236,255,115));outline.setColorAt(.43,QColor(154,154,184,30));outline.setColorAt(1,QColor(184,144,211,61))
         p.setBrush(Qt.NoBrush);p.setPen(QPen(outline,1));p.drawPath(path)
+        if self._shine:
+            p.fillPath(path,QColor(220,216,255,round(16*self._shine)));p.setPen(QPen(QColor(210,196,245,round(105*self._shine)),1.2));p.drawPath(path)
         if self.property('selected') or self.property('active'):
-            p.fillPath(path,QColor(134,81,220,37));p.setPen(QPen(QColor('#b68afa'),1.4));p.drawPath(path)
+            p.fillPath(path,QColor(134,100,185,29));p.setPen(QPen(QColor('#b5a0e2'),1.4));p.drawPath(path)
 
 class AnimatedButton(QPushButton):
     def __init__(self,text='',parent=None):
         super().__init__(text,parent);self._hover=0.
-        self.motion=QPropertyAnimation(self,b'hoverLevel',self);self.motion.setDuration(150);self.motion.setEasingCurve(QEasingCurve.OutCubic)
+        self.motion=QPropertyAnimation(self,b'hoverLevel',self);self.motion.setDuration(220);self.motion.setEasingCurve(QEasingCurve.OutCubic)
     def get_hover(self):return self._hover
     def set_hover(self,value):self._hover=float(value);self.update()
     hoverLevel=Property(float,get_hover,set_hover)
@@ -114,8 +130,11 @@ class AnimatedButton(QPushButton):
         super().paintEvent(e)
         if self._hover<.01 or not self.isEnabled():return
         p=QPainter(self);p.setRenderHint(QPainter.Antialiasing);p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255,255,255,round(16*self._hover)) if dark() else QColor(90,60,145,round(12*self._hover)))
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(1,1,-1,-1),12,12)
+        r=QRectF(self.rect()).adjusted(1,1,-1,-1)
+        sheen=QLinearGradient(0,0,r.width(),r.height());sheen.setColorAt(0,QColor(240,232,255,round(34*self._hover)));sheen.setColorAt(1,QColor(190,158,235,round(7*self._hover)))
+        p.setBrush(sheen if dark() else QColor(90,60,145,round(12*self._hover)))
+        p.drawRoundedRect(r,12,12)
+        if self.isDown():p.setBrush(QColor(0,0,0,24));p.drawRoundedRect(r,12,12)
 
 class AudioWave(QWidget):
     seek=Signal(float)
@@ -267,3 +286,126 @@ def account_avatar(key,name):
     a,b=pairs.get(str(key),pairs['1'])
     avatar.setStyleSheet('QLabel {color:white;font-size:19px;font-weight:700;border-radius:13px;border:1px solid rgba(255,255,255,70);background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 '+a+',stop:1 '+b+');}')
     return avatar
+
+
+def flatten_workspace(widget):
+    """Embedded dialogs must not inherit the standalone QDialog canvas."""
+    widget.setObjectName('embeddedPage')
+    widget.setAutoFillBackground(False)
+    widget.setAttribute(Qt.WA_StyledBackground,True)
+    widget.setStyleSheet('QDialog#embeddedPage {background:transparent;border:0;} QFrame#windowShell,QFrame#editorShell {background:transparent;border:0;}')
+    for shell in widget.findChildren(QFrame):
+        if shell.objectName() in ('windowShell','editorShell'):
+            shell.setAutoFillBackground(False);shell.setStyleSheet('background:transparent;border:0;')
+
+def round_window(host):
+    """Native DWM corners when available; shape fallback for older Windows."""
+    if host.isMaximized() or host.isFullScreen():
+        host.clearMask();return
+    if sys.platform=='win32':
+        try:
+            import ctypes
+            from ctypes import wintypes
+            preference=ctypes.c_int(2)
+            result=ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(int(host.winId())),33,ctypes.byref(preference),ctypes.sizeof(preference))
+            if result==0:
+                host.clearMask();return
+        except (OSError,AttributeError):pass
+    if QApplication.platformName()=='offscreen':return
+    path=QPainterPath();path.addRoundedRect(QRectF(host.rect()),16,16)
+    host.setMask(QRegion(path.toFillPolygon().toPolygon()))
+
+class PageTransition(QWidget):
+    """Crossfade the old rendered page over the live new one. No disabled input."""
+    def __init__(self,host,pix):
+        super().__init__(host);self.pix=pix;self._amount=1.
+        self.setAttribute(Qt.WA_TransparentForMouseEvents,True)
+        self.setAttribute(Qt.WA_NoSystemBackground,True)
+        self.setGeometry(host.rect());self.show();self.raise_()
+        self.animation=QPropertyAnimation(self,b'amount',self)
+        self.animation.setDuration(280);self.animation.setEasingCurve(QEasingCurve.OutCubic)
+        self.animation.setStartValue(1.);self.animation.setEndValue(0.)
+        self.animation.finished.connect(self.deleteLater)
+        self.animation.start()
+    def get_amount(self):return self._amount
+    def set_amount(self,value):self._amount=float(value);self.update()
+    amount=Property(float,get_amount,set_amount)
+    def paintEvent(self,event):
+        p=QPainter(self);p.setOpacity(self._amount)
+        p.drawPixmap(QRectF(self.rect()),self.pix,QRectF(self.pix.rect()))
+
+def transition_to(stack,index):
+    for overlay in stack.findChildren(PageTransition,options=Qt.FindDirectChildrenOnly):
+        overlay.hide();overlay.deleteLater()
+    old=stack.currentWidget()
+    image=stack.grab() if stack.isVisible() and old is not None and stack.currentIndex()!=index else QPixmap()
+    stack.setCurrentIndex(index)
+    if not image.isNull():PageTransition(stack,image)
+
+class FilterMenuButton(AnimatedButton):
+    """Compact popup filter with checked choices; keeps the original combo model."""
+    def __init__(self,combo,title):
+        super().__init__();self.combo=combo;self.title=title
+        self.setObjectName('filterChip');self.setCursor(Qt.PointingHandCursor)
+        self.clicked.connect(self.open_choices)
+        combo.currentIndexChanged.connect(self.sync);self.sync()
+    def sync(self,*_):
+        self.setText(self.combo.currentText()+'  ▾')
+        self.setProperty('filtered',self.combo.currentIndex()>0);self.style().unpolish(self);self.style().polish(self)
+        self.setToolTip(self.title);self.setAccessibleName(self.title+': '+self.combo.currentText())
+    def open_choices(self):
+        menu=QMenu(self)
+        for i in range(self.combo.count()):
+            action=menu.addAction(self.combo.itemText(i));action.setCheckable(True);action.setChecked(i==self.combo.currentIndex())
+            action.triggered.connect(lambda checked=False,index=i:self.combo.setCurrentIndex(index))
+        menu.exec(self.mapToGlobal(self.rect().bottomLeft()))
+
+def filter_chips(combo):
+    box=QWidget();box.setObjectName('filterGroup');layout=QHBoxLayout(box);layout.setContentsMargins(0,0,0,0);layout.setSpacing(4)
+    group=QButtonGroup(box);group.setExclusive(True)
+    for i in range(combo.count()):
+        button=AnimatedButton(combo.itemText(i));button.setObjectName('filterChip');button.setCheckable(True)
+        button.setChecked(i==combo.currentIndex());group.addButton(button,i);layout.addWidget(button)
+    group.idClicked.connect(combo.setCurrentIndex)
+    def sync(index):
+        btn=group.button(index)
+        if btn:btn.setChecked(True)
+    combo.currentIndexChanged.connect(sync)
+    return box
+
+class PhraseDelegate(QStyledItemDelegate):
+    """Phrase rows as rounded strips with compact timing fields, not spreadsheet cells."""
+    def paint(self,p,option,index):
+        p.save();p.setRenderHint(QPainter.Antialiasing)
+        r=QRectF(option.rect).adjusted(2,3,-2,-3)
+        selected=bool(option.state&QStyle.State_Selected)
+        hot=bool(option.state&QStyle.State_MouseOver)
+        if selected or hot:
+            p.setPen(Qt.NoPen);p.setBrush(QColor(148,119,205,65 if selected else 25) if dark() else QColor(125,94,180,35))
+            p.drawRoundedRect(r,8,8)
+        elif index.row()%2==0:
+            p.setPen(Qt.NoPen);p.setBrush(QColor(220,220,240,9) if dark() else QColor(55,41,85,5));p.drawRoundedRect(r,8,8)
+        font=QFont(option.font);font.setPixelSize(15 if index.column()==2 else 13);font.setWeight(QFont.Medium if index.column()==2 else QFont.Normal)
+        p.setFont(font);p.setPen(QColor('#f2eff8' if dark() else '#28232f') if index.column()==2 else QColor('#b7aecb' if dark() else '#6c6379'))
+        text=str(index.data(Qt.DisplayRole) or '')
+        if index.column()<2:
+            chip=r.adjusted(6,7,-6,-7);p.setBrush(QColor(198,180,230,17) if dark() else QColor(100,77,145,12));p.setPen(Qt.NoPen);p.drawRoundedRect(chip,7,7)
+            p.setPen(QColor('#d2c8e5' if dark() else '#655875'));p.drawText(chip,Qt.AlignCenter,text)
+        else:
+            text=p.fontMetrics().elidedText(text,Qt.ElideRight,max(1,int(r.width()-18)))
+            p.drawText(r.adjusted(9,0,-9,0),Qt.AlignVCenter|Qt.AlignLeft,text)
+        p.restore()
+
+class PhraseTable(QTableWidget):
+    def __init__(self,rows,columns,parent=None):
+        super().__init__(rows,columns,parent);self.setItemDelegate(PhraseDelegate(self))
+        self.setMouseTracking(True);self.viewport().setMouseTracking(True)
+        self.setMinimumHeight(155);self.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Expanding)
+        self.horizontalHeader().setFixedHeight(34)
+        self.horizontalHeader().setDefaultAlignment(Qt.AlignLeft|Qt.AlignVCenter)
+    def paintEvent(self,event):
+        super().paintEvent(event)
+        if self.rowCount()==0:
+            p=QPainter(self.viewport());p.setRenderHint(QPainter.Antialiasing)
+            font=QFont(self.font());font.setPixelSize(18);font.setWeight(QFont.Medium);p.setFont(font);p.setPen(QColor('#c7bed7' if dark() else '#756a83'))
+            p.drawText(self.viewport().rect(),Qt.AlignCenter,'Здесь появятся фразы песни')
