@@ -1,0 +1,93 @@
+"""Independent, non-destructive Qt Quick experiment. No production imports."""
+import argparse
+from pathlib import Path
+import sys
+import json
+from PySide6.QtCore import QObject, QTimer, QUrl
+from PySide6.QtGui import QGuiApplication, QFontDatabase
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickWindow
+import shiboken6
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--grab',type=Path)
+    args=parser.parse_args()
+    root=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
+    app=QGuiApplication([sys.argv[0]])
+    font='Segoe UI' if sys.platform=='win32' else 'DejaVu Sans'
+    for folder in (root/'fonts',root.parent/'assets'/'fonts'):
+        for file in folder.glob('*.ttf'):
+            ident=QFontDatabase.addApplicationFont(str(file))
+            families=QFontDatabase.applicationFontFamilies(ident)
+            if families and 'Inter Tight' in families:font='Inter Tight'
+    engine=QQmlApplicationEngine()
+    engine.addImportPath(str(root/'vendor'/'qt'))
+    engine.rootContext().setContextProperty('uiFont',font)
+    engine.load(QUrl.fromLocalFile(str(root/'qml'/'Main.qml')))
+    if not engine.rootObjects():return 1
+    obj=engine.rootObjects()[0]
+    window=shiboken6.wrapInstance(shiboken6.getCppPointer(obj)[0],QQuickWindow)
+    if not args.grab:return app.exec()
+    out=args.grab;out.mkdir(parents=True,exist_ok=True)
+    obj.setProperty('motionEnabled',False)
+    obj.setProperty('phase',0.0)
+    shots={}
+    report={}
+    def capture(name):
+        img=window.grabWindow()
+        if img.isNull() or not img.save(str(out/(name+'.png'))):raise RuntimeError('Empty screenshot: '+name)
+        shots[name]=img
+    def advance(stage):
+        try:
+            if stage==0:
+                capture('glass-montage')
+                report['shaders']={}
+                for name in ('navGlass','playerGlass','actionGlass'):
+                    glass=window.findChild(QObject,name)
+                    if glass is None:raise RuntimeError('Glass missing: '+name)
+                    status=glass.property('shaderStatus')
+                    report['shaders'][name]={'status':status,'log':glass.property('shaderLog')}
+                    if status==2:raise RuntimeError('Shader error: '+str(report['shaders'][name]))
+                obj.setProperty('glassEnabled',False)
+            elif stage==1:
+                capture('bare-montage')
+                a,b=shots['glass-montage'],shots['bare-montage']
+                dpr=a.devicePixelRatio()
+                diffs=[]
+                for x in range(35,220,4):
+                    for y in range(520,730,4):
+                        px,py=int(x*dpr),int(y*dpr)
+                        if px>=a.width() or py>=a.height():continue
+                        c,d=a.pixelColor(px,py),b.pixelColor(px,py)
+                        diffs.append((abs(c.red()-d.red())+abs(c.green()-d.green())+abs(c.blue()-d.blue()))/3)
+                report['glass_pixel_delta']=sum(diffs)/max(1,len(diffs))
+                if report['glass_pixel_delta']<0.7:raise RuntimeError('Glass did not measurably change the backdrop')
+                obj.setProperty('glassEnabled',True)
+                obj.setProperty('phase',2.4)
+            elif stage==2:
+                capture('glass-ambient-shift')
+                a,b=shots['glass-montage'],shots['glass-ambient-shift']
+                diffs=[]
+                for x in range(a.width()//3,a.width()-20,16):
+                    for y in range(50,a.height()-30,16):
+                        c,d=a.pixelColor(x,y),b.pixelColor(x,y)
+                        diffs.append((abs(c.red()-d.red())+abs(c.green()-d.green())+abs(c.blue()-d.blue()))/3)
+                report['ambient_pixel_delta']=sum(diffs)/max(1,len(diffs))
+                if report['ambient_pixel_delta']<0.3:raise RuntimeError('Ambient state did not change')
+                obj.setProperty('activeTab',8)
+            else:
+                capture('glass-settings')
+                report['ok']=True
+                (out/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+                print(report);app.exit(0);return
+            QTimer.singleShot(900,lambda:advance(stage+1))
+        except Exception as exc:
+            report.update(ok=False,error=str(exc))
+            (out/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+            print(report,file=sys.stderr);app.exit(1)
+    QTimer.singleShot(1800,lambda:advance(0))
+    QTimer.singleShot(150000,lambda:app.exit(2))
+    return app.exec()
+
+if __name__=='__main__':sys.exit(main())

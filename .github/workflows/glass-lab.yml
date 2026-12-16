@@ -1,0 +1,99 @@
+name: Glass Lab optical prototype
+on:
+  push:
+    branches: [factory-glass-lab]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  optical-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install PySide6==6.11.2 Pillow
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-image0 libxcb-render-util0 libxcb-xinerama0 libxcb-shape0 fonts-dejavu-core
+      - name: Compile the pinned upstream shaders
+        working-directory: glass_lab/vendor/qt/LiquidGlass/shaders
+        run: |
+          for s in liquidglass.vert liquidglass.frag; do
+            pyside6-qsb --glsl "300 es,330" --hlsl 50 --msl 12 -o "$s.qsb" "$s" || exit 1
+          done
+      - name: Prepare existing UI font
+        run: python prepare_ui_assets.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - name: Upstream proof and Factory screenshots
+        env:
+          QT_QPA_PLATFORM: xcb
+          QSG_RHI_BACKEND: opengl
+          QSG_RENDER_LOOP: basic
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          QSG_INFO: '1'
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1000x24" python glass_lab/vendor/qt/examples/pyside/main.py --grab glass-proof/upstream
+          xvfb-run -a -s "-screen 0 1600x1000x24" python glass_lab/run.py --grab glass-proof/factory
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: glass-lab-linux-proof
+          path: glass-proof/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glass-lab-shaders
+          path: glass_lab/vendor/qt/LiquidGlass/shaders/*.qsb
+          if-no-files-found: error
+  windows-prototype:
+    needs: optical-proof
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: glass-lab-shaders
+          path: glass_lab/vendor/qt/LiquidGlass/shaders
+      - run: python -m pip install PySide6==6.11.2 Pillow pyinstaller
+      - name: Prepare existing UI font
+        run: python prepare_ui_assets.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+      - name: Package independent visual lab
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --name FactoryGlassLab --add-data "glass_lab/qml;qml" --add-data "glass_lab/vendor/qt;vendor/qt" --add-data "assets/fonts;fonts" glass_lab/run.py
+          if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
+      - name: Verify packaged D3D11 rendering
+        shell: pwsh
+        env:
+          QSG_RHI_BACKEND: d3d11
+          QSG_RHI_PREFER_SOFTWARE_RENDERER: '1'
+          QSG_RENDER_LOOP: basic
+          QSG_INFO: '1'
+        run: |
+          $exe = (Resolve-Path 'dist/FactoryGlassLab/FactoryGlassLab.exe').Path
+          $out = Join-Path $PWD 'glass-proof'
+          & $exe --grab $out
+          if ($LASTEXITCODE -ne 0) { throw 'Windows shader smoke failed' }
+          $proof = Get-Content "$out/report.json" -Raw | ConvertFrom-Json
+          if (!$proof.ok) { throw 'No passing optical proof' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: glass-lab-windows-proof
+          path: glass-proof/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FactoryGlassLab-Windows
+          path: dist/FactoryGlassLab/
+          if-no-files-found: error
