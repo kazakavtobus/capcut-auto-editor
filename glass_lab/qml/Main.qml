@@ -3,6 +3,7 @@ import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Shapes
+import QtQuick.Effects
 import LiquidGlass
 
 Window {
@@ -11,8 +12,11 @@ Window {
     minimumWidth: 1050; minimumHeight: 790
     visible: true
     color: "#0b0b10"
-    title: "TikTok Factory · Glass Lab 5"
+    flags: Qt.Window | Qt.FramelessWindowHint
+    title: "TikTok Factory · Glass Lab 6"
     property bool motionEnabled: true
+    property bool maximized: visibility === Window.Maximized
+    function toggleMaximize() { if (maximized) showNormal(); else showMaximized() }
     property bool glassEnabled: true
     readonly property bool ambientReady: violet.status === Image.Ready
     readonly property int ambientStatusCode: Number(violet.status)
@@ -139,9 +143,9 @@ Window {
                 opacity: control.enabled ? 1 : 0.42
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: control.hovered ? "#7653c0" : "#6542ab"; Behavior on color { ColorAnimation { duration: 260 } } }
-                    GradientStop { position: 0.55; color: control.hovered ? "#9469db" : "#8458ca"; Behavior on color { ColorAnimation { duration: 260 } } }
-                    GradientStop { position: 1; color: control.hovered ? "#b18ce9" : "#a479da"; Behavior on color { ColorAnimation { duration: 260 } } }
+                    GradientStop { position: 0; color: control.hovered ? "#8f57f3" : "#7944dd"; Behavior on color { ColorAnimation { duration: 260 } } }
+                    GradientStop { position: 0.55; color: control.hovered ? "#a46af5" : "#9555e8"; Behavior on color { ColorAnimation { duration: 260 } } }
+                    GradientStop { position: 1; color: control.hovered ? "#bd88f4" : "#ac6deb"; Behavior on color { ColorAnimation { duration: 260 } } }
                 }
             }
         }
@@ -248,7 +252,8 @@ Window {
         placeholderText:"Поиск"
         font.family:uiFont; font.pixelSize:14
         color:win.ink.fg; placeholderTextColor:"#938b9e"; selectionColor:"#7655b5"
-        leftPadding:16; rightPadding:16
+        leftPadding:16; rightPadding:16; topPadding:0; bottomPadding:0
+        verticalAlignment: TextInput.AlignVCenter
         background:Rectangle { radius:13; color:"#12ffffff"; border.color:field.activeFocus?"#9e7ad9":"#29ffffff"; Behavior on border.color { ColorAnimation { duration:180 } } }
     }
     component FilterBar: RowLayout {
@@ -270,8 +275,13 @@ Window {
     component SampleArt: Rectangle {
         id: picture
         property int sample: 0
-        radius:15; color:"#17151f"; clip:true
-        Image { anchors.fill:parent; anchors.margins:1; source:"art/preview"+(picture.sample%3)+".svg"; fillMode:Image.PreserveAspectCrop }
+        radius:15; color:"#17151f"
+        Image { id:artSource; anchors.fill:parent; source:"art/preview"+(picture.sample%3)+".svg"; fillMode:Image.PreserveAspectCrop; visible:false }
+        Rectangle { id:artMask; anchors.fill:parent;radius:picture.radius;color:"white";visible:false;layer.enabled:true }
+        MultiEffect {
+            anchors.fill:parent;source:artSource;autoPaddingEnabled:false
+            maskEnabled:true;maskSource:artMask;maskThresholdMin:0.5;maskSpreadAtMin:1.0
+        }
     }
     component DataRow: Rectangle {
         id: dataRow
@@ -280,6 +290,7 @@ Window {
         property string status:""
         property string glyph:"projects"
         property bool picked:false
+        property bool selectable:false
         signal activated()
         width:parent?parent.width:0
         implicitHeight:62; height:implicitHeight; radius:14
@@ -290,6 +301,13 @@ Window {
         TapHandler { onTapped:dataRow.activated() }
         RowLayout {
             anchors.fill:parent; anchors.leftMargin:14; anchors.rightMargin:14; spacing:12
+            Rectangle {
+                visible:dataRow.selectable
+                width:23;height:23;radius:7
+                color:dataRow.picked?"#9459e6":"#14ffffff";border.color:dataRow.picked?"#d4b8ff":"#58ffffff"
+                Behavior on color { ColorAnimation { duration:180 } }
+                Glyph { anchors.centerIn:parent;glyph:"check";width:16;height:16;opacity:dataRow.picked?1:0;Behavior on opacity { NumberAnimation { duration:150 } } }
+            }
             Rectangle {
                 width:36;height:36;radius:10;color:"#22b79ce3"
                 Glyph { anchors.centerIn:parent;glyph:dataRow.glyph }
@@ -307,7 +325,8 @@ Window {
         id: input
         font.family:uiFont; font.pixelSize:15
         color:win.ink.fg; selectionColor:"#7854bc"; selectByMouse:true
-        leftPadding:10;rightPadding:10
+        leftPadding:10;rightPadding:10;topPadding:0;bottomPadding:0
+        verticalAlignment:TextInput.AlignVCenter
         background:Rectangle { radius:9; color:input.activeFocus?"#24ffffff":"#07ffffff";border.color:input.activeFocus?"#77b79be5":"#00ffffff";Behavior on color { ColorAnimation { duration:180 } } }
     }
     GlassPanel {
@@ -373,7 +392,7 @@ Window {
             RowLayout {
                 Layout.fillWidth: true; spacing: 7
                 Rectangle { width: 6; height: 6; radius: 3; color: "#b69ae3" }
-                Copy { text: "Glass Lab 5"; font.pixelSize: 13; font.weight: Font.Medium; color: win.ink.soft }
+                Copy { text: "Glass Lab 6"; font.pixelSize: 13; font.weight: Font.Medium; color: win.ink.soft }
                 Item { Layout.fillWidth: true }
             }
         }
@@ -387,11 +406,28 @@ Window {
             anchors.fill: parent; spacing: 22
             RowLayout {
                 Layout.fillWidth: true
-                Copy { text: win.sections[win.activeTab]; font.pixelSize: 15; color: win.ink.muted }
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth:true;Layout.preferredHeight:43
+                    Copy { anchors.left:parent.left;anchors.verticalCenter:parent.verticalCenter;text:win.sections[win.activeTab];font.pixelSize:15;color:win.ink.muted }
+                    TapHandler { onDoubleTapped:win.toggleMaximize() }
+                    DragHandler { target:null;onActiveChanged:if(active)windowBridge.moveWindow() }
+                }
                 Rectangle { width: 7; height: 7; radius: 4; color: "#87c9ae" }
                 Copy { text: "Демо-режим"; font.pixelSize: 13; color: win.ink.muted }
                 QuietButton { text: win.motionEnabled ? "Ⅱ" : "▶"; onClicked: win.motionEnabled=!win.motionEnabled; GlassTip { visible: parent.hovered; text: "Анимация фона" } }
+                Repeater {
+                    model:["minimize",win.maximized?"restore":"maximize","close"]
+                    delegate:AbstractButton {
+                        id:chromeButton
+                        required property int index;required property string modelData
+                        objectName:"windowControl"+index
+                        Layout.preferredWidth:36;Layout.preferredHeight:34
+                        hoverEnabled:true
+                        onClicked:{if(index===0)win.showMinimized();else if(index===1)win.toggleMaximize();else win.close()}
+                        background:Rectangle { radius:10;color:chromeButton.hovered?(chromeButton.index===2?"#b43e55":"#25ffffff"):"transparent";Behavior on color { ColorAnimation { duration:170 } } }
+                        contentItem:Item { Glyph { anchors.centerIn:parent;glyph:chromeButton.modelData;width:17;height:17 } }
+                    }
+                }
             }
             Item {
                 Layout.fillWidth: true; Layout.fillHeight: true
@@ -573,14 +609,11 @@ Window {
                                 required property int index
                                 required property string modelData
                                 Layout.fillWidth: true; Layout.fillHeight: true
-                                Rectangle {
+                                SampleArt {
                                     id: recentArt
+                                    objectName:"recentArt"+index
                                     anchors.top:parent.top; width:parent.width;height:Math.max(85,parent.height-50);radius:17
-                                    border.color: "#25e2d5ff"; clip: true
-                                    Image {
-                                        anchors.fill: parent; anchors.margins: 1
-                                        source: "art/preview"+index+".svg"; fillMode: Image.PreserveAspectCrop
-                                    }
+                                    sample:index; border.color: "#25e2d5ff"
                                     Rectangle { anchors.bottom:parent.bottom; anchors.right:parent.right; anchors.margins:10; width:42;height:30;radius:9;color:"#a5181422"; Glyph { anchors.centerIn:parent;glyph:"play" } }
                                     HoverHandler { id:recentHover }
                                     Rectangle { anchors.fill:parent;radius:17;color:"#20ffffff";opacity:recentHover.hovered?1:0;Behavior on opacity { NumberAnimation { duration:220 } } }
@@ -721,9 +754,17 @@ Window {
                             ColumnLayout {
                                 anchors.fill:parent;anchors.margins:12;spacing:9
                                 Copy { text:"Предпросмотр";font.pixelSize:15;font.weight:Font.DemiBold;Layout.fillWidth:true }
-                                SampleArt {
-                                    Layout.fillWidth:true;Layout.fillHeight:true;sample:0
-                                    Copy { anchors.centerIn:parent;width:parent.width-20;text:phrases.count?phrases.get(captionPage.selectedPhrase).phrase:"";font.pixelSize:20;font.weight:Font.Bold;wrapMode:Text.WordWrap;horizontalAlignment:Text.AlignHCenter;style:Text.Outline;styleColor:"#18121e" }
+                                Item {
+                                    id:portraitSlot
+                                    Layout.fillWidth:true;Layout.fillHeight:true
+                                    SampleArt {
+                                        objectName:"portraitPreview"
+                                        anchors.centerIn:parent
+                                        width:Math.max(1,Math.min(parent.width,parent.height*9/16))
+                                        height:width*16/9
+                                        radius:13;sample:0
+                                        Copy { anchors.centerIn:parent;width:parent.width-20;text:phrases.count?phrases.get(captionPage.selectedPhrase).phrase:"";font.pixelSize:Math.min(20,parent.width/9);font.weight:Font.Bold;wrapMode:Text.WordWrap;horizontalAlignment:Text.AlignHCenter;style:Text.Outline;styleColor:"#18121e" }
+                                    }
                                 }
                                 QuietButton { text:captionPage.previewPlaying?"Ⅱ  Пауза":"▶  Смотреть";Layout.fillWidth:true;onClicked:captionPage.previewPlaying=!captionPage.previewPlaying }
                             }
@@ -752,7 +793,19 @@ Copy { text:(captionPage.cursor*20).toFixed(1)+" / 20 с";font.pixelSize:13;colo
                                     }
                                 }
                                 Rectangle { x:Math.min(timeline.width-2,timeline.width*captionPage.cursor);width:2;height:timeline.height;radius:1;color:"#e9d8ff";Behavior on x { NumberAnimation { duration:100 } } }
-                                Slider { anchors.bottom:parent.bottom;width:parent.width;height:22;from:0;to:1;value:captionPage.cursor;onMoved:captionPage.cursor=value }
+                                Slider {
+                                    id: scrubber
+                                    anchors.bottom:parent.bottom;width:parent.width;height:22;from:0;to:1;value:captionPage.cursor;onMoved:captionPage.cursor=value
+                                    background:Rectangle {
+                                        x:scrubber.leftPadding;y:scrubber.topPadding+(scrubber.availableHeight-height)/2
+                                        width:scrubber.availableWidth;height:4;radius:2;color:"#35ffffff"
+                                        Rectangle { width:parent.width*scrubber.visualPosition;height:parent.height;radius:2;color:"#aa78ef" }
+                                    }
+                                    handle:Rectangle {
+                                        x:scrubber.leftPadding+scrubber.visualPosition*(scrubber.availableWidth-width);y:scrubber.topPadding+(scrubber.availableHeight-height)/2
+                                        width:13;height:13;radius:7;color:scrubber.pressed?"#ffffff":"#c7a2ff";border.color:"#e1caff"
+                                    }
+                                }
                             }
                         }
                     }
@@ -829,7 +882,26 @@ QuietButton { text:"К отгрузке";prominent:true;enabled:projectsPage.pic
                 WorkspacePage {
                     id:deliveryPage;tab:6;objectName:"page6"
                     property bool automatic:false
-                    property int chosen:0
+                    property var readyVideos:["Юбочка","Она не из тех","Хищная","Тихий снег"]
+                    property var sentVideos:["Тайны","Чудит"]
+                    property var selectedVideos:[]
+                    readonly property int selectionCount:selectedVideos.length
+                    function toggleVideo(name) {
+                        let next=selectedVideos.slice()
+                        let at=next.indexOf(name)
+                        if(at>=0)next.splice(at,1)
+                        else next.push(name)
+                        selectedVideos=next
+                    }
+                    function toggleAll() { selectedVideos=selectionCount===readyVideos.length?[]:readyVideos.slice() }
+                    function demoSend() {
+                        if(!selectionCount)return
+                        const names=selectedVideos.slice()
+                        sentVideos=sentVideos.concat(names)
+                        readyVideos=readyVideos.filter(name=>names.indexOf(name)<0)
+                        selectedVideos=[]
+                        win.notice="Демо: "+win.projectLabel(names.length)+" отмечены отправленными. Telegram не подключён."
+                    }
                     Heading { title:"Отгрузка";detail:"Подготовленные ролики для Telegram" }
                     GlassPanel {
                         Layout.fillWidth:true;Layout.preferredHeight:74;corner:20;opticalEnabled:false
@@ -839,25 +911,54 @@ QuietButton { text:"К отгрузке";prominent:true;enabled:projectsPage.pic
                             FilterBar { id:deliveryMode;options:["С проверкой","Автоматически"];onCurrentChanged:deliveryPage.automatic=current===1 }
                         }
                     }
-                    RowLayout { Layout.fillWidth:true
+                    RowLayout {
+                        Layout.fillWidth:true
                         Copy { text:"Готовые видео";font.pixelSize:22;font.weight:Font.DemiBold;Layout.fillWidth:true }
-                        FilterBar { id:deliveryState;options:["Готово","Отправлено"] }
+                        FilterBar { id:deliveryState;options:["Готово","Отправлено"];onCurrentChanged:deliveryPage.selectedVideos=[] }
+                    }
+                    RowLayout {
+                        Layout.fillWidth:true;visible:deliveryState.current===0
+                        QuietButton { objectName:"deliverySelectAll";text:deliveryPage.selectionCount===deliveryPage.readyVideos.length&&deliveryPage.readyVideos.length>0?"Снять выделение":"Выбрать все";enabled:deliveryPage.readyVideos.length>0;onClicked:deliveryPage.toggleAll() }
+                        Copy { text:"Выбрано: "+deliveryPage.selectionCount+" из "+deliveryPage.readyVideos.length;font.pixelSize:14;color:win.ink.soft }
+                        Item { Layout.fillWidth:true }
+                        QuietButton { text:"Сбросить";enabled:deliveryPage.selectionCount>0;onClicked:deliveryPage.selectedVideos=[] }
                     }
                     Flickable {
                         Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:deliveryRows.height;ScrollBar.vertical:ScrollBar {}
                         Column {
                             id:deliveryRows;width:parent.width-8;spacing:7
                             Repeater {
-                                model:deliveryState.current?["Тайны","Чудит"]:["Юбочка","Она не из тех","Хищная","Тихий снег"]
+                                model:deliveryState.current?deliveryPage.sentVideos:deliveryPage.readyVideos
                                 delegate:DataRow {
                                     required property int index;required property string modelData
-                                    title:modelData;detail:index%2===0?"Unison Muz · 1080p":"Green Music · 1080p";status:deliveryState.current?"Отправлено":"Готово";glyph:"send";picked:deliveryPage.chosen===index;onActivated:deliveryPage.chosen=index
+                                    objectName:"deliveryRow"+index
+                                    title:modelData;detail:index%2===0?"Unison Muz · 1080p":"Green Music · 1080p";status:deliveryState.current?"Отправлено":"Готово";glyph:"send"
+                                    selectable:deliveryState.current===0
+                                    picked:selectable&&deliveryPage.selectedVideos.indexOf(modelData)>=0
+                                    onActivated:if(selectable)deliveryPage.toggleVideo(modelData)
                                 }
                             }
+                            Copy { visible:deliveryState.current===0&&deliveryPage.readyVideos.length===0;text:"Все ролики отмечены отправленными";font.pixelSize:17;color:win.ink.muted }
                         }
                     }
-                    RowLayout { Layout.fillWidth:true;Copy { text:"Демонстрация · Telegram не подключён";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true }
-QuietButton { text:"Отправить выбранное";prominent:true;enabled:deliveryState.current===0;onClicked:win.notice="Демо: сообщения в Telegram не отправляются." } }
+                    RowLayout {
+                        Layout.fillWidth:true
+                        Copy { text:"Демонстрация · Telegram не подключён";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true }
+                        QuietButton { objectName:"deliverySend";text:"Отправить ("+deliveryPage.selectionCount+")";fixedWidth:170;prominent:true;enabled:deliveryState.current===0&&deliveryPage.selectionCount>0;onClicked:deliveryConfirm.open() }
+                    }
+                    Dialog {
+                        id:deliveryConfirm
+                        parent:Overlay.overlay; anchors.centerIn:parent
+                        modal:true; title:"Отправка роликов";padding:20
+                        background:Rectangle { radius:20;color:"#272133";border.color:"#8b69b4" }
+                        contentItem:Copy { text:"Отметить выбранные ролики ("+deliveryPage.selectionCount+") как отправленные в демо?";width:340;wrapMode:Text.WordWrap;font.pixelSize:16 }
+                        footer:RowLayout {
+                            spacing:8
+                            Item { Layout.fillWidth:true }
+                            QuietButton { text:"Отмена";onClicked:deliveryConfirm.close() }
+                            QuietButton { text:"Подтвердить";prominent:true;onClicked:{deliveryConfirm.close();deliveryPage.demoSend()} }
+                        }
+                    }
                 }
                 WorkspacePage {
                     tab:7;objectName:"page7"
@@ -906,6 +1007,18 @@ QuietButton { text:win.autoExport?"Включено":"Выключено";select
                             Copy { text:"Рабочие пути и подключения сохранены в стабильной программе.";color:win.ink.muted;font.pixelSize:13;Layout.fillWidth:true }
                         }
                     }
+                    GlassPanel {
+                        Layout.fillWidth:true;Layout.preferredHeight:104;corner:22;opticalEnabled:false
+                        RowLayout {
+                            anchors.fill:parent;anchors.margins:16;spacing:12
+                            ColumnLayout {
+                                Layout.fillWidth:true;spacing:6
+                                Copy { text:"Обновления";font.pixelSize:21;font.weight:Font.DemiBold }
+                                Copy { text:windowBridge.updateStatus;font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true;wrapMode:Text.WordWrap }
+                            }
+                            QuietButton { objectName:"checkUpdates";text:windowBridge.updateAvailable?"Открыть сборку":"Проверить обновления";prominent:true;enabled:!windowBridge.checking;onClicked:if(windowBridge.updateAvailable)windowBridge.openUpdate();else windowBridge.checkUpdates() }
+                        }
+                    }
                     Item { Layout.fillHeight:true }
                 }
             }
@@ -918,6 +1031,23 @@ QuietButton { text:win.autoExport?"Включено":"Выключено";select
         opacity:win.notice!==""?1:0;visible:opacity>0.005
         Behavior on opacity { NumberAnimation { duration:220 } }
         Copy { id:toast;anchors.centerIn:parent;text:win.notice;font.pixelSize:14 }
+    }
+    // Native resizing from all eight edges; not active in maximized mode.
+    Repeater {
+        model:[{x:0,y:0,w:8,h:win.height,e:Qt.LeftEdge,c:Qt.SizeHorCursor},
+               {x:win.width-8,y:0,w:8,h:win.height,e:Qt.RightEdge,c:Qt.SizeHorCursor},
+               {x:0,y:0,w:win.width,h:8,e:Qt.TopEdge,c:Qt.SizeVerCursor},
+               {x:0,y:win.height-8,w:win.width,h:8,e:Qt.BottomEdge,c:Qt.SizeVerCursor},
+               {x:0,y:0,w:12,h:12,e:Qt.LeftEdge|Qt.TopEdge,c:Qt.SizeFDiagCursor},
+               {x:win.width-12,y:0,w:12,h:12,e:Qt.RightEdge|Qt.TopEdge,c:Qt.SizeBDiagCursor},
+               {x:0,y:win.height-12,w:12,h:12,e:Qt.LeftEdge|Qt.BottomEdge,c:Qt.SizeBDiagCursor},
+               {x:win.width-12,y:win.height-12,w:12,h:12,e:Qt.RightEdge|Qt.BottomEdge,c:Qt.SizeFDiagCursor}]
+        delegate:MouseArea {
+            required property var modelData
+            x:modelData.x;y:modelData.y;width:modelData.w;height:modelData.h
+            z:100;visible:!win.maximized;cursorShape:modelData.c
+            onPressed:windowBridge.resizeWindow(modelData.e)
+        }
     }
     onNoticeChanged: if(notice!=="") noticeTimer.restart()
     Timer { id:noticeTimer;interval:3500;onTriggered:win.notice="" }
