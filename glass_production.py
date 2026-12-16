@@ -207,6 +207,8 @@ def smoke_glass(app,engine,bridge,window):
     """Check actual packaged production shell against an isolated empty profile."""
     import os
     result=Path(os.environ['STUDIO_GLASS_SMOKE_RESULT'])
+    # Create the output directory before the first QImage.save(), not after it.
+    result.parent.mkdir(parents=True,exist_ok=True)
     report={'ok':False,'tabs':[]}
     def finish():
         result.parent.mkdir(parents=True,exist_ok=True)
@@ -225,15 +227,15 @@ def smoke_glass(app,engine,bridge,window):
             window.setProperty('activeTab',index)
             QTimer.singleShot(500,lambda:grab(index))
         except Exception as exc:
-            report['error']=str(exc);finish()
+            report['error']=repr(exc);finish()
     def grab(index):
         try:
             image=window.grabWindow()
             if image.isNull():raise RuntimeError('Empty Glass screenshot')
-            if not image.save(str(result.parent/f'glass-{index}.png')):raise RuntimeError('Cannot save screenshot')
+            if not image.save(str(result.parent/f'glass-{index}.png')):raise RuntimeError(f'Cannot save screenshot for tab {index}: {result.parent}')
             report['tabs'].append(index)
             check(index+1)
         except Exception as exc:
-            report['error']=str(exc);finish()
+            report['error']=repr(exc);finish()
     QTimer.singleShot(600,lambda:check(0))
     return app.exec()

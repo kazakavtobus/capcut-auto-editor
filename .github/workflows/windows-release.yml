@@ -331,6 +331,11 @@ jobs:
           $exe = (Resolve-Path 'dist/CapCutAutoEditor/CapCutAutoEditor.exe').Path
           $p = Start-Process -FilePath $exe -ArgumentList '--self-test-glass' -PassThru
           if (!$p.WaitForExit(90000)) { $p.Kill(); throw 'Glass startup timed out' }
+          if (Test-Path $env:STUDIO_GLASS_SMOKE_RESULT) { Get-Content $env:STUDIO_GLASS_SMOKE_RESULT -Raw }
+          $log = Join-Path $env:LOCALAPPDATA 'CapCutAutoEditor/logs/app.log'
+          if (Test-Path $log) { Get-Content $log -Tail 100 }
+          $faults = Join-Path $env:LOCALAPPDATA 'CapCutAutoEditor/logs/native_faults.log'
+          if (Test-Path $faults) { Get-Content $faults -Tail 80 }
           if ($p.ExitCode -ne 0) { throw "Glass smoke failed (exit $($p.ExitCode))" }
           $report=Get-Content $env:STUDIO_GLASS_SMOKE_RESULT -Raw | ConvertFrom-Json
           if (!$report.ok -or $report.tabs.Count -ne 9) { throw 'Incomplete Glass smoke proof' }
