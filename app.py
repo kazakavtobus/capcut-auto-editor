@@ -2239,7 +2239,16 @@ def main():
     window=MainWindow()
     if icon_path.is_file():app.setWindowIcon(QIcon(str(icon_path)))
     if icon_path.is_file():window.setWindowIcon(QIcon(str(icon_path)))
-    window.show()
+    if '--classic' in sys.argv:
+        window.show()
+    else:
+        try:
+            from glass_production import start_glass
+            glass_engine,glass_bridge,glass_window=start_glass(window,SETTINGS)
+        except Exception as exc:
+            report_exception(exc,'Glass integration startup')
+            QMessageBox.warning(window,'Glass Factory','Не удалось запустить Glass. Открываю рабочий интерфейс: '+str(exc))
+            window.show()
     return app.exec()
 
 
