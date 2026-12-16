@@ -15,6 +15,7 @@ from native_export import receipt
 class ProductionBridge(WindowBridge):
     stateChanged=Signal()
     error=Signal(str)
+    captionsRequired=Signal(str)
     def __init__(self,root,native,settings):
         super().__init__(root)
         self.native=native
@@ -93,7 +94,8 @@ class ProductionBridge(WindowBridge):
                          deliveryTask=n.tg_batch_status.text(),title=n.drop.title.text(),clock=n.drop.sub.text(),
                          batchTask=n.batch_tasks.text(),log=n.log.toPlainText()[-24000:],canRetry=bool(n.retry_export_paths),
                          telegramStatus=n.tg_status.text(),telegramFound=n.tg_found.toPlainText(),
-                         playing=n.drop.play.text()=='Ⅱ',fraction=n.drop.wave.fraction,peaks=list(n.drop.wave.peaks),hasAudio=bool(n.audio)))
+                         playing=n.drop.play.text()=='Ⅱ',fraction=n.drop.wave.fraction,peaks=list(n.drop.wave.peaks),hasAudio=bool(n.audio),
+                         activeSong=Path(n.audio).stem if n.audio else ''))
         if (self._busy and not busy) or (self._visible and not visible):self.refresh()
         self._busy=busy;self._visible=visible
     @Slot(result='QVariantMap')
@@ -216,23 +218,59 @@ class ProductionBridge(WindowBridge):
     @Slot()
     def pickAudio(self):
         self.native.drop.pick();self.refresh();self.tick()
+    def _song_record_path(self,key):
+        import re
+        if not re.fullmatch(r'[a-f0-9]{64}',key):raise ValueError('Неизвестная песня.')
+        path=SongLibrary().directory/(key+'.json')
+        if not path.is_file():raise ValueError('Запись песни отсутствует.')
+        return path
+    def _find_song(self,key):
+        path=self.library().find_song(key)
+        if path:return path
+        self._song_record_path(key)
+        filename,_=QFileDialog.getOpenFileName(self.native,'Выбери исходное аудио','','Аудио (*.mp3 *.wav *.m4a *.flac *.ogg)')
+        if not filename:return None
+        from song_library import song_hash
+        if song_hash(Path(filename))!=key:raise ValueError('Это другой аудиофайл.')
+        return self.library().store_song(Path(filename))
+    @Slot(str)
+    def renameSong(self,key):
+        if self.native.busy():return
+        try:
+            path=self._song_record_path(key)
+            data=json.loads(path.read_text(encoding='utf-8'))
+            name,ok=QInputDialog.getText(self.native,'Название песни','Название:',text=data.get('filename',''))
+            if not ok or not name.strip():return
+            data['filename']=name.strip()[:180]
+            tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8');tmp.replace(path)
+            if self.native.audio and Path(self.native.audio).stem==key:self.native.drop.title.setText(Path(data['filename']).stem)
+            self.refresh()
+        except Exception as exc:self.error.emit(str(exc))
+    @Slot(str)
+    def removeSong(self,key):
+        if self.native.busy():return
+        try:
+            path=self._song_record_path(key)
+            if QMessageBox.question(self.native,'Удалить запись?','Удалить сохранённый текст и таймкоды? Аудио и проекты останутся.')!=QMessageBox.Yes:return
+            path.unlink();self.refresh()
+        except Exception as exc:self.error.emit(str(exc))
     @Slot(str)
     def useSong(self,key):
         if self.native.busy():return
-        path=self.library().find_song(key)
-        if not path:self.error.emit('Аудиофайл отсутствует. Добавь его заново.');return
-        self.native.set_audio(str(path));self.tick()
+        try:
+            path=self._find_song(key)
+            if path:self.native.set_audio(str(path));self.refresh();self.tick()
+        except Exception as exc:self.error.emit(str(exc))
     @Slot(str,result='QVariantMap')
     def loadCaptions(self,key):
         if self.native.busy():return {}
-        path=self.library().find_song(key)
-        if not path:
-            self.error.emit('Аудиофайл отсутствует.');return {}
         try:
+            path=self._find_song(key)
+            if not path:return {}
             from builder import media_info
             record=SongLibrary().load(path) or {}
             duration=media_info(path,'audio')['duration']/1e6
-            self.native.set_audio(str(path))
+            self.native.set_audio(str(path));self.tick()
             return {'key':key,'title':Path(record.get('filename') or path.name).stem,'duration':duration,
                     'verified':bool(record.get('verified')),
                     'rows':[{'start':f'{a/1e6:.3f}','end':f'{b/1e6:.3f}','phrase':text} for a,b,text in record.get('rows',[])]}
@@ -283,8 +321,14 @@ class ProductionBridge(WindowBridge):
         if self.native.busy():return
         if not self.native.audio:self.error.emit('Сначала выбери песню.');return
         if not 1<=sum(self.native.selected_counts().values())<=40:self.error.emit('Выбери от 1 до 40 проектов.');return
+        if self.native.auto_export.isChecked():
+            try:record=SongLibrary().load(Path(self.native.audio)) or {}
+            except Exception as exc:self.error.emit(str(exc));return
+            if not record.get('verified') or not record.get('rows'):
+                self.captionsRequired.emit(Path(self.native.audio).stem)
+                self.error.emit('Для автоэкспорта сначала проверь и сохрани субтитры.')
+                return
         self.native.start()
-        if self.native.pages.currentIndex()==5:self.openNative(5)
         self.tick()
     @Slot(str)
     def openProject(self,path):
@@ -301,6 +345,29 @@ class ProductionBridge(WindowBridge):
         if folder:page.pick_folder()
         else:page.pick()
         self.tick()
+    @Slot(str)
+    def renameClip(self,key):
+        if self.native.busy():return
+        lib=self.library()
+        row=next((r for r in lib.clips() if r['id']==key),None)
+        if not row:return
+        name,ok=QInputDialog.getText(self.native,'Название исходника','Название:',text=Path(row['name']).stem)
+        if not ok:return
+        try:lib.rename_source(row['source'],name);self.refresh()
+        except Exception as exc:self.error.emit(str(exc))
+    @Slot(str)
+    def removeClip(self,key):
+        if self.native.busy():return
+        lib=self.library()
+        if not any(r['id']==key for r in lib.clips()):return
+        box=QMessageBox(self.native);box.setWindowTitle('Удалить материал?')
+        box.setText('Материал будет перемещён в корзину медиатеки. Существующие проекты не изменятся.')
+        one=box.addButton('Только фрагмент',QMessageBox.DestructiveRole)
+        whole=box.addButton('Весь исходник',QMessageBox.DestructiveRole)
+        box.addButton('Отмена',QMessageBox.RejectRole);box.exec()
+        if box.clickedButton() not in (one,whole):return
+        try:lib.remove_media(key,box.clickedButton()==whole);self.refresh()
+        except Exception as exc:self.error.emit(str(exc))
     @Slot(str)
     def previewClip(self,key):
         row=next((r for r in self.library().clips() if r['id']==key),None)

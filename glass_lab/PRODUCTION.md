@@ -7,3 +7,6 @@ Glass now exposes file/folder media import, clip preview and enable/disable, sel
 
 ## Settings and profile migration
 Glass includes folder/account/model settings, visibility controls, actual profile font status and font/ZIP/LUT selection, Telegram configuration and standalone MP4 delivery, and manual lyric distribution/SRT import. Existing confirmation dialogs are retained. Advanced waveform/timing alignment and detailed media management remain classic tools. No real Telegram transmission in CI.
+
+## Timing and media migration
+Glass uses actual time-proportional subtitle segments, waveform, editable edges, cursor-based start/end marks and stable song IDs. Unverified auto-export routes to Glass caption editor. Media rename and trash operations, song rename/removal and original audio recovery are exposed directly. Optional WhisperX and editing captions within already-created projects remain classic-only; Windows proof must be checked before release.

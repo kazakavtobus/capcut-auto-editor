@@ -15,7 +15,7 @@ Window {
     flags: Qt.Window | Qt.FramelessWindowHint
     title: "TikTok Factory · Glass Integration"
     onClosing: function(event) { event.accepted=windowBridge.canClose(); if(event.accepted && captionPage.dirty){event.accepted=false;win.notice="Сохрани или сбрось изменения субтитров."} if(event.accepted) Qt.quit() }
-    Connections { target:windowBridge; function onError(message) { win.notice=message } }
+    Connections { target:windowBridge; function onError(message) { win.notice=message } function onCaptionsRequired(key) { captionPage.load(key) } }
     property bool motionEnabled: true
     property bool maximized: visibility === Window.Maximized
     function toggleMaximize() { if (maximized) showNormal(); else showMaximized() }
@@ -41,7 +41,7 @@ Window {
     readonly property real playhead: live.fraction || 0
     readonly property bool autoExport: !!live.autoExport
     readonly property int totalCount: (live.counts || []).reduce((a,b,i)=>a+((live.hidden || [])[i]?0:b),0)
-    onActiveTabChanged: windowBridge.refresh()
+    onActiveTabChanged: { windowBridge.refresh(); if(activeTab===3&&captionPage.songKey&&win.live.activeSong!==captionPage.songKey)windowBridge.useSong(captionPage.songKey) }
     property string notice: ""
     property var ink: ({fg:"#f3f1f8", muted:"#a7a4b4", soft:"#d3c4f1", accent:"#a98bdf"})
     // The animation is deliberately slow, and can be disabled or paused while minimized.
@@ -676,13 +676,15 @@ Window {
                         QuietButton { text:"Предпросмотр";enabled:!!mediaPage.selectedClip;onClicked:windowBridge.previewClip(mediaPage.chosen) }
                         QuietButton { text:mediaPage.selectedClip&&mediaPage.selectedClip.enabled?"Исключить":"Включить";enabled:!!mediaPage.selectedClip&&!win.live.busy;onClicked:windowBridge.enableClip(mediaPage.chosen,!mediaPage.selectedClip.enabled) }
                         Item { Layout.fillWidth:true }
-                        QuietButton { text:"Управление исходниками";enabled:!win.live.busy;onClicked:windowBridge.openNative(3) }
+                        QuietButton { text:"Переименовать";enabled:!!mediaPage.selectedClip&&!win.live.busy;onClicked:windowBridge.renameClip(mediaPage.chosen) }
+                        QuietButton { text:"Удалить";enabled:!!mediaPage.selectedClip&&!win.live.busy;onClicked:windowBridge.removeClip(mediaPage.chosen) }
                     }
                 }
                 WorkspacePage {
                     id:songsPage; tab:2;objectName:"page2"
-                    property int selectedSong:-1
+                    property string selectedSong:""
                     property var tracks:win.live.songs||[]
+                    readonly property var selectedTrack:tracks.find(x=>x[3]===selectedSong)
                     Heading { title:"Песни";detail:"Треки и сохранённые тексты"; actionText:"＋ Добавить";onAction:windowBridge.pickAudio() }
                     RowLayout { Layout.fillWidth:true
                         SearchBox { id:songSearch;Layout.fillWidth:true;placeholderText:"Найти песню" }
@@ -699,15 +701,17 @@ Window {
                                 delegate:DataRow {
                                     required property int index;required property var modelData
                                     visible:modelData[0].toLowerCase().indexOf(songSearch.text.toLowerCase())>=0 && (songFilter.current===0 || modelData[2]===(songFilter.current===1))
-                                    title:modelData[0];detail:modelData[1];status:modelData[2]?"✓ Проверено":"Черновик";glyph:"songs";picked:songsPage.selectedSong===index
-                                    onActivated:songsPage.selectedSong=index
+                                    title:modelData[0];detail:modelData[1];status:modelData[2]?"✓ Проверено":"Черновик";glyph:"songs";picked:songsPage.selectedSong===modelData[3]
+                                    onActivated:songsPage.selectedSong=modelData[3]
                                 }
                             }
                         }
                     }
                     RowLayout { Layout.fillWidth:true; Item { Layout.fillWidth:true }
-                        QuietButton { text:"Выбрать для монтажа";enabled:songsPage.selectedSong>=0&&songsPage.selectedSong<songsPage.tracks.length;onClicked:{windowBridge.useSong(songsPage.tracks[songsPage.selectedSong][3]);win.activeTab=0} }
-                        QuietButton { text:"Редактировать текст";enabled:songsPage.selectedSong>=0&&songsPage.selectedSong<songsPage.tracks.length;prominent:true;onClicked:captionPage.load(songsPage.tracks[songsPage.selectedSong][3]) }
+                        QuietButton { text:"Переименовать";enabled:!!songsPage.selectedTrack&&!win.live.busy;onClicked:windowBridge.renameSong(songsPage.selectedSong) }
+                        QuietButton { text:"Удалить запись";enabled:!!songsPage.selectedTrack&&!win.live.busy&&!(captionPage.dirty&&captionPage.songKey===songsPage.selectedSong);onClicked:{windowBridge.removeSong(songsPage.selectedSong);if(!songsPage.selectedTrack&&captionPage.songKey===songsPage.selectedSong){captionPage.songKey="";captionPage.title="Выбери песню в библиотеке";captionPage.duration=0;phrases.clear()}} }
+                        QuietButton { text:"Выбрать для монтажа";enabled:!!songsPage.selectedTrack&&!win.live.busy;onClicked:{windowBridge.useSong(songsPage.selectedSong);win.activeTab=0} }
+                        QuietButton { text:"Редактировать текст";enabled:!!songsPage.selectedTrack&&!win.live.busy;prominent:true;onClicked:captionPage.load(songsPage.selectedSong) }
                     }
                 }
                 WorkspacePage {
@@ -718,6 +722,17 @@ Window {
                     property string title:"Выбери песню в библиотеке"
                     property real duration:0
                     property bool dirty:false
+                    function mark(edge) {
+                        if(selectedPhrase>=phrases.count||!duration||win.live.activeSong!==songKey)return
+                        const i=selectedPhrase, p=phrases.get(i)
+                        let t=cursor*duration
+                        let lower=i>0?Number(phrases.get(i-1).end):0
+                        let upper=i+1<phrases.count?Number(phrases.get(i+1).start):duration
+                        if(edge==="start")t=Math.max(lower,Math.min(Number(p.end)-0.02,t))
+                        else t=Math.max(Number(p.start)+0.02,Math.min(upper,t))
+                        if(!isFinite(t)||t<0||t>duration)return
+                        phrases.setProperty(i,edge,t.toFixed(3));dirty=true
+                    }
                     function load(key) {
                         if(dirty) { win.notice="Сначала сохрани текущие правки или нажми «Сбросить»."; return }
                         const record=windowBridge.loadCaptions(key)
@@ -743,7 +758,8 @@ Window {
                         QuietButton { text:"Сбросить";enabled:captionPage.dirty;onClicked:{captionPage.dirty=false;captionPage.load(captionPage.songKey)} }
                         QuietButton { text:"Вставить текст";enabled:!!captionPage.songKey&&!win.live.busy&&!captionPage.dirty;onClicked:lyricsPopup.open() }
                         QuietButton { text:"Импорт SRT";enabled:!!captionPage.songKey&&!win.live.busy&&!captionPage.dirty;onClicked:captionPage.applyDraft(windowBridge.draftCaptions(captionPage.songKey,"")) }
-                        QuietButton { text:"Расширенный";enabled:!!captionPage.songKey&&!captionPage.dirty;onClicked:windowBridge.editSong(captionPage.songKey) }
+                        QuietButton { text:"Начало здесь";enabled:phrases.count>0&&!win.live.busy;onClicked:captionPage.mark("start") }
+                        QuietButton { text:"Конец здесь";enabled:phrases.count>0&&!win.live.busy;onClicked:captionPage.mark("end") }
                     }
                     ListModel { id:phrases }
                     RowLayout {
@@ -802,12 +818,12 @@ Window {
                                         Copy { anchors.centerIn:parent;width:parent.width-20;text:captionPage.selectedPhrase<phrases.count?phrases.get(captionPage.selectedPhrase).phrase:"";font.pixelSize:Math.min(20,parent.width/9);font.weight:Font.Bold;wrapMode:Text.WordWrap;horizontalAlignment:Text.AlignHCenter;style:Text.Outline;styleColor:"#18121e" }
                                     }
                                 }
-                                QuietButton { text:win.playing?"Ⅱ  Пауза":"▶  Слушать";enabled:!!captionPage.songKey;Layout.fillWidth:true;onClicked:windowBridge.togglePlay() }
+                                QuietButton { text:win.playing?"Ⅱ  Пауза":"▶  Слушать";enabled:!!captionPage.songKey&&win.live.activeSong===captionPage.songKey;Layout.fillWidth:true;onClicked:windowBridge.togglePlay() }
                             }
                         }
                     }
                     GlassPanel {
-                        Layout.fillWidth:true;Layout.preferredHeight:124;corner:18;opticalEnabled:false
+                        Layout.fillWidth:true;Layout.preferredHeight:168;corner:18;opticalEnabled:false
                         ColumnLayout {
                             anchors.fill:parent;anchors.margins:12;spacing:7
                             RowLayout { Layout.fillWidth:true;Copy { text:"Таймлайн";font.pixelSize:14;font.weight:Font.DemiBold }
@@ -815,23 +831,78 @@ Item { Layout.fillWidth:true }
 Copy { text:(captionPage.cursor*captionPage.duration).toFixed(1)+" / "+captionPage.duration.toFixed(1)+" с";font.pixelSize:13;color:win.ink.muted } }
                             Item {
                                 id:timeline;Layout.fillWidth:true;Layout.fillHeight:true
+                                clip:true
                                 Row {
-                                    anchors.fill:parent;spacing:3
+                                    width:parent.width;height:36;spacing:0
                                     Repeater {
-                                        model:Math.max(1,phrases.count)
+                                        model:(win.live.activeSong===captionPage.songKey?win.live.peaks:[])||[]
                                         delegate:Rectangle {
-                                            required property int index
-                                            width:Math.max(1,(timeline.width-3*(phrases.count-1))/Math.max(1,phrases.count));height:34;radius:7
-                                            color:captionPage.selectedPhrase===index?"#966ccf":"#5f466e"
-                                            Copy { anchors.centerIn:parent;width:parent.width-8;text:index<phrases.count?phrases.get(index).phrase:"";font.pixelSize:11;horizontalAlignment:Text.AlignHCenter }
-                                            TapHandler { onTapped:{captionPage.selectedPhrase=index;if(phrases.count&&captionPage.duration>0)windowBridge.seek(Number(phrases.get(index).start)/captionPage.duration)} }
+                                            required property int index;required property var modelData
+                                            width:timeline.width/Math.max(1,(win.live.peaks||[]).length)
+                                            height:Math.max(2,Math.min(36,Number(modelData)*36))
+                                            y:(36-height)/2;color:"#766092";radius:1
+                                        }
+                                    }
+                                }
+                                MouseArea { width:parent.width;height:36;enabled:captionPage.duration>0&&win.live.activeSong===captionPage.songKey
+                                    onPressed:mouse=>windowBridge.seek(Math.max(0,Math.min(1,mouse.x/width)))
+                                    onPositionChanged:mouse=>{if(pressed)windowBridge.seek(Math.max(0,Math.min(1,mouse.x/width)))}
+                                }
+                                Repeater {
+                                    model:phrases
+                                    delegate:Rectangle {
+                                        id:segment
+                                        required property int index;required property string start;required property string end;required property string phrase
+                                        readonly property real a:Number(start)
+                                        readonly property real b:Number(end)
+                                        visible:isFinite(a)&&isFinite(b)&&a>=0&&b>a&&captionPage.duration>0
+                                        x:timeline.width*a/Math.max(0.001,captionPage.duration)
+                                        y:40;width:Math.max(2,timeline.width*(b-a)/Math.max(0.001,captionPage.duration));height:34;radius:6
+                                        color:captionPage.selectedPhrase===index?"#966ccf":"#5f466e"
+                                        border.color:captionPage.selectedPhrase===index?"#e0c7ff":"#9475b0";clip:true
+                                        Copy { anchors.centerIn:parent;width:Math.max(0,parent.width-18);text:segment.phrase;font.pixelSize:11;horizontalAlignment:Text.AlignHCenter }
+                                        MouseArea {
+                                            anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8
+                                            onClicked:{captionPage.selectedPhrase=segment.index;if(win.live.activeSong===captionPage.songKey)windowBridge.seek(segment.a/captionPage.duration)}
+                                        }
+                                        Repeater {
+                                            model:["start","end"]
+                                            delegate:Rectangle {
+                                                required property string modelData
+                                                width:Math.min(8,segment.width/2);height:segment.height;radius:3;color:"#d6b7fb"
+                                                x:modelData==="start"?0:segment.width-width
+                                                MouseArea {
+                                                    id:edgeDrag
+                                                    anchors.fill:parent;cursorShape:Qt.SizeHorCursor
+                                                    enabled:!win.live.busy
+                                                    property real original:0
+                                                    property real pressX:0
+                                                    onPressed:mouse=>{
+                                                        captionPage.selectedPhrase=segment.index
+                                                        original=modelData==="start"?segment.a:segment.b
+                                                        pressX=mapToItem(timeline,mouse.x,mouse.y).x
+                                                    }
+                                                    onPositionChanged:mouse=>{
+                                                        if(!pressed||timeline.width<=0)return
+                                                        let delta=(mapToItem(timeline,mouse.x,mouse.y).x-pressX)*captionPage.duration/timeline.width
+                                                        let i=segment.index
+                                                        let lower=i>0?Number(phrases.get(i-1).end):0
+                                                        let upper=i+1<phrases.count?Number(phrases.get(i+1).start):captionPage.duration
+                                                        let lo=modelData==="start"?lower:segment.a+0.02
+                                                        let hi=modelData==="start"?segment.b-0.02:upper
+                                                        if(!isFinite(lo)||!isFinite(hi)||hi<lo)return
+                                                        let t=Math.max(lo,Math.min(hi,original+delta))
+                                                        phrases.setProperty(i,modelData,t.toFixed(3));captionPage.dirty=true
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                                 Rectangle { x:Math.min(timeline.width-2,timeline.width*captionPage.cursor);width:2;height:timeline.height;radius:1;color:"#e9d8ff";Behavior on x { NumberAnimation { duration:100 } } }
                                 Slider {
                                     id: scrubber
-                                    anchors.bottom:parent.bottom;width:parent.width;height:22;from:0;to:1;value:captionPage.cursor;onMoved:windowBridge.seek(value)
+                                    anchors.bottom:parent.bottom;width:parent.width;height:22;from:0;to:1;value:captionPage.cursor;enabled:win.live.activeSong===captionPage.songKey;onMoved:windowBridge.seek(value)
                                     background:Rectangle {
                                         x:scrubber.leftPadding;y:scrubber.topPadding+(scrubber.availableHeight-height)/2
                                         width:scrubber.availableWidth;height:4;radius:2;color:"#35ffffff"
