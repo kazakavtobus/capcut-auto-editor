@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import Slot,Signal,Property,QTimer,QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QMessageBox, QApplication
+from PySide6.QtWidgets import QMessageBox, QApplication, QFileDialog, QInputDialog
 from datetime import datetime
 from glass_lab.run import WindowBridge
 from studio_media import MediaLibrary
@@ -68,7 +68,15 @@ class ProductionBridge(WindowBridge):
             deliveries={r['path']:{'name':r['song'],'account':account_name(self.settings,r['account']),'state':r['delivery_state'],
                 'date':datetime.fromtimestamp(r['exported_at']).strftime('%d.%m.%Y %H:%M')} for r in self.native.export_rows
                 if self._show_archive or r['exported_at']>cutoff}
-            self.update(dict(accounts=[account_name(self.settings,a) for a in ('1','2','3','4')],
+            from remotion_export import caption_font_status, lut_label
+            from studio_profiles import active_template
+            try:
+                active_template('1');first_style='Сохранённый локальный стиль'
+            except FileNotFoundError:first_style='Встроенный стиль Factory'
+            self.update(dict(profileFonts=[caption_font_status(a) for a in ('1','2','3','4')],
+                profileStyles=[first_style,'Ember Noir','Frozen Memories · 60 FPS','Green Phantom · 30 FPS'],
+                lut=lut_label(self.settings),
+                accounts=[account_name(self.settings,a) for a in ('1','2','3','4')],
                 counts=[self.native.counts[a].value() for a in ('1','2','3','4')],
                 hidden=[a in self.native.hidden_accounts for a in ('1','2','3','4')],
                 autoExport=self.native.auto_export.isChecked(),
@@ -84,9 +92,121 @@ class ProductionBridge(WindowBridge):
         self.update(dict(busy=busy,progress=n.progress.value() if n.progress.maximum()>0 else -1,task=n.task_summary.text(),
                          deliveryTask=n.tg_batch_status.text(),title=n.drop.title.text(),clock=n.drop.sub.text(),
                          batchTask=n.batch_tasks.text(),log=n.log.toPlainText()[-24000:],canRetry=bool(n.retry_export_paths),
+                         telegramStatus=n.tg_status.text(),telegramFound=n.tg_found.toPlainText(),
                          playing=n.drop.play.text()=='Ⅱ',fraction=n.drop.wave.fraction,peaks=list(n.drop.wave.peaks),hasAudio=bool(n.audio)))
         if (self._busy and not busy) or (self._visible and not visible):self.refresh()
         self._busy=busy;self._visible=visible
+    @Slot(result='QVariantMap')
+    def storageSettings(self):
+        n=self.native
+        return {'projects':n.folder.text(),'media':n.media_root.text(),'exports':n.export_folder.text(),
+                'names':[n.account_inputs[a].text() for a in ('1','2','3','4')],
+                'visible':[a not in n.hidden_accounts for a in ('1','2','3','4')],
+                'model':n.model.currentText(),'vocals':n.demucs.isChecked()}
+    @Slot(str,result=str)
+    def chooseFolder(self,current):
+        if self.native.busy():return ''
+        return QFileDialog.getExistingDirectory(self.native,'Выбрать папку',current if current and Path(current).is_dir() else str(Path.home()))
+    @Slot('QVariantMap',result=bool)
+    def saveStorage(self,values):
+        if self.native.busy():return False
+        from account_names import validate_account_name
+        n=self.native
+        before=self.storageSettings()
+        try:
+            names=[validate_account_name(str(x)) for x in values['names']]
+            if len(names)!=4 or len(values['visible'])!=4:raise ValueError('Нужно четыре аккаунта.')
+            if values['model'] not in ('medium','large-v3'):raise ValueError('Неизвестная модель.')
+            if not str(values['projects']).strip():raise ValueError('Укажи папку проектов.')
+            for key,widget in [('projects',n.folder),('media',n.media_root),('exports',n.export_folder)]:
+                widget.setText(str(values[key]).strip())
+            for a,name in zip(('1','2','3','4'),names):n.account_inputs[a].setText(name)
+            n.model.setCurrentText(values['model']);n.demucs.setChecked(bool(values['vocals']))
+            if not n.store_settings():raise ValueError('Не удалось сохранить настройки.')
+            for a,value in zip(('1','2','3','4'),values['visible']):
+                if (a not in n.hidden_accounts)!=bool(value):n.set_account_visible(a,bool(value))
+            self.refresh();return True
+        except Exception as exc:
+            for key,widget in [('projects',n.folder),('media',n.media_root),('exports',n.export_folder)]:widget.setText(before[key])
+            for a,name in zip(('1','2','3','4'),before['names']):n.account_inputs[a].setText(name)
+            n.model.setCurrentText(before['model']);n.demucs.setChecked(before['vocals'])
+            self.error.emit(str(exc));return False
+    @Slot(int)
+    def profileFont(self,index):
+        if 0<=index<4 and not self.native.busy():
+            self.native.pick_caption_font(str(index+1));self.refresh()
+    @Slot()
+    def chooseLut(self):
+        if not self.native.busy():self.native.pick_remotion_lut();self.refresh()
+    @Slot()
+    def importStyle(self):
+        if self.native.busy():return
+        path,_=QFileDialog.getOpenFileName(self.native,'Сохранённый ZIP стиля','','ZIP (*.zip)')
+        if not path:return
+        try:
+            from studio_profiles import install_template
+            install_template('1',path);self.refresh()
+        except Exception as exc:self.error.emit(str(exc))
+    @Slot(result='QVariantMap')
+    def telegramSettings(self):
+        from telegram_delivery import load_config
+        config=load_config()
+        return {'configured':bool(config.get('token')),'chats':config.get('chats','')}
+    @Slot(str,str,result=bool)
+    def saveTelegram(self,token,chats):
+        if self.native.busy():return False
+        from telegram_delivery import load_config,save_config,validate_token,chat_ids
+        from auto_pipeline import save_settings
+        try:
+            token=validate_token(token.strip() or load_config().get('token',''))
+            chat_ids(chats)
+            save_config(token,chats)
+            n=self.native;n.tg_token.setText(token);n.tg_chats.setText(chats)
+            if self.settings.get('delivery_mode')=='auto':
+                self.settings['delivery_mode']='review';save_settings(self.settings);n.delivery_mode.setCurrentIndex(0)
+            n.tg_status.setText('Подключение сохранено на этом компьютере.')
+            self.refresh();self.tick();return True
+        except Exception:
+            self.error.emit('Проверь токен и числовые Chat ID.');return False
+    @Slot(str)
+    def findTelegram(self,token):
+        if self.native.busy():return
+        from telegram_delivery import load_config,validate_token
+        n=self.native
+        try:token=validate_token(token.strip() or load_config().get('token',''))
+        except Exception:self.error.emit('Вставь токен из BotFather.');return
+        old=n.tg_token.text()
+        n.tg_token.setText(token)
+        try:n.telegram_find()
+        finally:n.tg_token.setText(old)
+        self.tick()
+    @Slot(result='QVariantMap')
+    def pickManualVideo(self):
+        if self.native.busy():return {}
+        n=self.native;n.telegram_pick()
+        return {'path':n.tg_file.text(),'song':n.tg_song.text(),'account':n.tg_account.currentIndex()}
+    @Slot(str,int,str)
+    def sendManualVideo(self,path,index,song):
+        if self.native.busy() or not 0<=index<4:return
+        n=self.native;n.tg_file.setText(path);n.tg_account.setCurrentIndex(index);n.tg_song.setText(song[:180])
+        n.telegram_send();self.tick()
+    @Slot(str,str,result='QVariantMap')
+    def draftCaptions(self,key,text):
+        if self.native.busy():return {}
+        path=self.library().find_song(key)
+        if not path:return {}
+        try:
+            from builder import media_info
+            from manual_lyrics import text_to_draft_rows,import_srt_rows
+            duration=media_info(path,'audio')['duration']
+            if text:
+                rows=text_to_draft_rows(text,duration)
+            else:
+                filename,_=QFileDialog.getOpenFileName(self.native,'Импорт SRT','','Субтитры (*.srt)')
+                if not filename:return {}
+                rows=import_srt_rows(Path(filename),duration)
+            return {'rows':[{'start':f'{a/1e6:.3f}','end':f'{b/1e6:.3f}','phrase':t} for a,b,t in rows]}
+        except Exception as exc:self.error.emit(str(exc));return {}
     @Slot(int)
     def openNative(self,index):
         if self.native.busy() and index not in (8,9):
@@ -281,6 +401,9 @@ def smoke_glass(app,engine,bridge,window):
                 assert bridge.state.get('projects')==[]
                 assert bridge.state.get('media')==[]
                 assert not bridge.state.get('deliveries')
+                assert len(bridge.state.get('profileFonts',[]))==4
+                assert len(bridge.storageSettings()['names'])==4
+                assert 'token' not in bridge.telegramSettings()
             if index==9:
                 report['ok']=True;finish();return
             window.setProperty('activeTab',index)

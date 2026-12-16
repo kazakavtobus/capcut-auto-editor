@@ -4,3 +4,6 @@ The approved prototype Main.qml is unchanged. Production.qml uses the same visua
 
 ## Migration checkpoint
 Glass now exposes file/folder media import, clip preview and enable/disable, selected project render and MP4 playback, export date/refresh/archive and pending statuses, and the live task log with retry. Native workers and confirmation dialogs remain in use. Advanced media management, subtitle alignment, exact profiles, Telegram connection and storage settings still require migration. Stable channel untouched.
+
+## Settings and profile migration
+Glass includes folder/account/model settings, visibility controls, actual profile font status and font/ZIP/LUT selection, Telegram configuration and standalone MP4 delivery, and manual lyric distribution/SRT import. Existing confirmation dialogs are retained. Advanced waveform/timing alignment and detailed media management remain classic tools. No real Telegram transmission in CI.

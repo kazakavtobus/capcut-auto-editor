@@ -529,7 +529,7 @@ Window {
                         Layout.fillWidth: true
                         Copy { text: "Аккаунты"; font.pixelSize: 22; font.weight: Font.DemiBold }
                         Item { Layout.fillWidth: true }
-                        QuietButton { text: "Управление"; onClicked: windowBridge.openNative(1) }
+                        QuietButton { text: "Управление"; enabled:!win.live.busy;onClicked: storagePopup.openSettings() }
                     }
                     Item {
                         id: accountRow
@@ -726,6 +726,11 @@ Window {
                         for(let row of record.rows)phrases.append(row)
                         selectedPhrase=0;dirty=false;win.activeTab=3
                     }
+                    function applyDraft(record) {
+                        if(!record.rows)return
+                        phrases.clear();for(let row of record.rows)phrases.append(row)
+                        selectedPhrase=0;dirty=true
+                    }
                     function save() {
                         if(!songKey)return
                         const rows=[]
@@ -736,7 +741,9 @@ Window {
                     RowLayout { Layout.fillWidth:true
                         QuietButton { text:"Выбрать песню";onClicked:win.activeTab=2 }
                         QuietButton { text:"Сбросить";enabled:captionPage.dirty;onClicked:{captionPage.dirty=false;captionPage.load(captionPage.songKey)} }
-                        QuietButton { text:"Расширенный редактор";enabled:!!captionPage.songKey&&!captionPage.dirty;onClicked:windowBridge.editSong(captionPage.songKey) }
+                        QuietButton { text:"Вставить текст";enabled:!!captionPage.songKey&&!win.live.busy&&!captionPage.dirty;onClicked:lyricsPopup.open() }
+                        QuietButton { text:"Импорт SRT";enabled:!!captionPage.songKey&&!win.live.busy&&!captionPage.dirty;onClicked:captionPage.applyDraft(windowBridge.draftCaptions(captionPage.songKey,"")) }
+                        QuietButton { text:"Расширенный";enabled:!!captionPage.songKey&&!captionPage.dirty;onClicked:windowBridge.editSong(captionPage.songKey) }
                     }
                     ListModel { id:phrases }
                     RowLayout {
@@ -845,7 +852,7 @@ Copy { text:(captionPage.cursor*captionPage.duration).toFixed(1)+" / "+captionPa
                     GridLayout {
                         Layout.fillWidth:true;columns:2;columnSpacing:12;rowSpacing:12
                         Repeater {
-                            model:(win.live.accounts||[]).map((name,i)=>[name,["Локальный стиль","Ember Noir","Frozen Memories · 60 FPS","Green Phantom · 30 FPS"][i],["Inter Tight","Russo One","Segoe UI","Segoe UI"][i],["#7656b8","#b57c58","#5487bd","#338e76"][i]])
+                            model:(win.live.accounts||[]).map((name,i)=>[name,(win.live.profileStyles||[])[i]||"",(win.live.profileFonts||[])[i]||"",["#7656b8","#b57c58","#5487bd","#338e76"][i]])
                             delegate:GlassPanel {
                                 required property int index;required property var modelData
                                 Layout.fillWidth:true;Layout.preferredHeight:180;corner:22;opticalEnabled:false;hoverable:true
@@ -860,10 +867,16 @@ Copy { text:(captionPage.cursor*captionPage.duration).toFixed(1)+" / "+captionPa
                                     Copy { text:modelData[2];color:"#8fcdb3";font.pixelSize:13 }
                                     Item { Layout.fillHeight:true }
                                     RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true }
-QuietButton { text:"Заменить шрифт";onClicked:windowBridge.openNative(6) } }
+QuietButton { text:"Импорт ZIP";visible:index===0;enabled:!win.live.busy;onClicked:windowBridge.importStyle() }
+QuietButton { text:"Заменить шрифт";enabled:!win.live.busy;onClicked:windowBridge.profileFont(index) } }
                                 }
                             }
                         }
+                    }
+                    RowLayout {
+                        Layout.fillWidth:true
+                        Copy { text:win.live.lut||"LUT";Layout.fillWidth:true;font.pixelSize:14;color:win.ink.muted }
+                        QuietButton { text:"Выбрать LUT";enabled:!win.live.busy;onClicked:windowBridge.chooseLut() }
                     }
                     Item { Layout.fillHeight:true }
                 }
@@ -934,7 +947,7 @@ QuietButton { text:"Рендер";prominent:true;enabled:!!projectsPage.selected
                         windowBridge.send(selectedVideos)
                         selectedVideos=[]
                     }
-                    Heading { title:"Отгрузка";detail:"Подготовленные ролики для Telegram";actionText:"Настроить Telegram";onAction:windowBridge.openNative(9) }
+                    Heading { title:"Отгрузка";detail:"Подготовленные ролики для Telegram";actionText:"Настроить Telegram";onAction:telegramPopup.openSettings() }
                     GlassPanel {
                         Layout.fillWidth:true;Layout.preferredHeight:74;corner:20;opticalEnabled:false
                         RowLayout {
@@ -954,6 +967,7 @@ QuietButton { text:"Рендер";prominent:true;enabled:!!projectsPage.selected
                         QuietButton { text:win.live.showArchive?"Скрыть архив":"Архив";selected:!!win.live.showArchive;enabled:!win.live.busy;onClicked:windowBridge.showArchive(!win.live.showArchive) }
                         QuietButton { text:"Очистить список";enabled:!win.live.busy;onClicked:windowBridge.clearExports() }
                         Item { Layout.fillWidth:true }
+                        QuietButton { text:"＋ MP4";enabled:!win.live.busy;onClicked:manualVideoPopup.open() }
                         QuietButton { text:"Папка видео";onClicked:windowBridge.openExportFolder() }
                     }
                     RowLayout {
@@ -1066,7 +1080,7 @@ QuietButton { text:win.motionEnabled?"Включено":"На паузе";select
                             Copy { text:"Монтаж и хранение";font.pixelSize:21;font.weight:Font.DemiBold }
                             RowLayout { Layout.fillWidth:true;Copy { text:"Экспорт после монтажа";Layout.fillWidth:true }
 QuietButton { text:win.autoExport?"Включено":"Выключено";selected:win.autoExport;onClicked:windowBridge.setAutoExport(!win.autoExport) } }
-                            QuietButton { text:"Папки, аккаунты и обработка";onClicked:windowBridge.openNative(1) }
+                            QuietButton { text:"Папки, аккаунты и обработка";enabled:!win.live.busy;onClicked:storagePopup.openSettings() }
                         }
                     }
                     GlassPanel {
@@ -1093,6 +1107,137 @@ QuietButton { text:win.autoExport?"Включено":"Выключено";select
         opacity:win.notice!==""?1:0;visible:opacity>0.005
         Behavior on opacity { NumberAnimation { duration:220 } }
         Copy { id:toast;anchors.centerIn:parent;text:win.notice;font.pixelSize:14 }
+    }
+    component SettingsPopup: Popup {
+        parent:Overlay.overlay;anchors.centerIn:parent
+        modal:true;focus:true;padding:20
+        closePolicy:Popup.CloseOnEscape
+        background:Rectangle { radius:20;color:"#272133";border.color:"#8b69b4" }
+    }
+    SettingsPopup {
+        id:storagePopup;width:Math.min(win.width-60,680);height:Math.min(win.height-50,710)
+        function openSettings() {
+            if(win.live.busy)return
+            let data=windowBridge.storageSettings()
+            projectFolder.text=data.projects;mediaFolder.text=data.media;exportFolder.text=data.exports
+            accountSettings.clear()
+            for(let i=0;i<4;i++)accountSettings.append({name:data.names[i],active:data.visible[i]})
+            speechModel.currentIndex=data.model==="large-v3"?1:0;vocalToggle.checked=data.vocals
+            open()
+        }
+        ListModel { id:accountSettings }
+        contentItem:ColumnLayout {
+            spacing:10
+            Copy { text:"Папки и аккаунты";font.pixelSize:24;font.weight:Font.DemiBold;Layout.fillWidth:true }
+            ScrollView {
+                Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+                ColumnLayout {
+                    width:storagePopup.availableWidth-12;spacing:9
+                    Copy { text:"Проекты";color:win.ink.muted }
+                    RowLayout { Layout.fillWidth:true
+                        SearchBox { id:projectFolder;Layout.fillWidth:true;placeholderText:"Папка проектов" }
+                        QuietButton { text:"Обзор";onClicked:{let p=windowBridge.chooseFolder(projectFolder.text);if(p)projectFolder.text=p} }
+                    }
+                    Copy { text:"Медиатека · смена папки не переносит файлы";color:win.ink.muted;font.pixelSize:13 }
+                    RowLayout { Layout.fillWidth:true
+                        SearchBox { id:mediaFolder;Layout.fillWidth:true;placeholderText:"По умолчанию" }
+                        QuietButton { text:"Обзор";onClicked:{let p=windowBridge.chooseFolder(mediaFolder.text);if(p)mediaFolder.text=p} }
+                    }
+                    Copy { text:"Готовые видео";color:win.ink.muted }
+                    RowLayout { Layout.fillWidth:true
+                        SearchBox { id:exportFolder;Layout.fillWidth:true;placeholderText:"По умолчанию" }
+                        QuietButton { text:"Обзор";onClicked:{let p=windowBridge.chooseFolder(exportFolder.text);if(p)exportFolder.text=p} }
+                    }
+                    Copy { text:"Аккаунты · активность на экране монтажа";font.pixelSize:16;font.weight:Font.DemiBold }
+                    Repeater {
+                        model:accountSettings
+                        delegate:RowLayout {
+                            required property int index;required property string name;required property bool active
+                            Layout.fillWidth:true
+                            SearchBox { text:name;maximumLength:40;Layout.fillWidth:true;onTextEdited:accountSettings.setProperty(index,"name",text) }
+                            QuietButton { text:active?"Активен":"Скрыт";selected:active;onClicked:accountSettings.setProperty(index,"active",!active) }
+                        }
+                    }
+                    RowLayout { Layout.fillWidth:true
+                        Copy { text:"Распознавание";Layout.fillWidth:true }
+                        ComboBox { id:speechModel;model:["medium","large-v3"] }
+                        CheckBox { id:vocalToggle;text:"Отделять вокал";palette.windowText:win.ink.fg }
+                    }
+                    Copy { text:"Экспорт звука: AAC 320 кбит/с";font.pixelSize:13;color:win.ink.muted }
+                }
+            }
+            RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true }
+                QuietButton { text:"Отмена";onClicked:storagePopup.close() }
+                QuietButton { text:"Сохранить";prominent:true;enabled:!win.live.busy;onClicked:{
+                    let names=[],visible=[]
+                    for(let i=0;i<accountSettings.count;i++){names.push(accountSettings.get(i).name);visible.push(accountSettings.get(i).active)}
+                    if(windowBridge.saveStorage({projects:projectFolder.text,media:mediaFolder.text,exports:exportFolder.text,names:names,visible:visible,model:speechModel.currentText,vocals:vocalToggle.checked}))storagePopup.close()
+                } }
+            }
+        }
+    }
+    SettingsPopup {
+        id:telegramPopup;width:Math.min(win.width-60,570);height:450
+        function openSettings() {
+            if(win.live.busy)return
+            let data=windowBridge.telegramSettings()
+            telegramToken.text="";telegramToken.placeholderText=data.configured?"Токен сохранён · оставить пустым":"Токен BotFather"
+            telegramChats.text=data.chats;open()
+        }
+        onClosed:telegramToken.text=""
+        contentItem:ColumnLayout {
+            spacing:12
+            Copy { text:"Подключение Telegram";font.pixelSize:24;font.weight:Font.DemiBold;Layout.fillWidth:true }
+            SearchBox { id:telegramToken;Layout.fillWidth:true;echoMode:TextInput.Password;placeholderText:"Токен BotFather" }
+            SearchBox { id:telegramChats;Layout.fillWidth:true;placeholderText:"Chat ID через запятую" }
+            Copy { text:"Добавь бота в нужный чат и отправь /start.";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true;wrapMode:Text.WordWrap }
+            QuietButton { text:"Найти чаты";enabled:!win.live.busy;onClicked:windowBridge.findTelegram(telegramToken.text) }
+            ScrollView { Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+                TextArea { text:win.live.telegramFound||"";readOnly:true;selectByMouse:true;color:win.ink.fg;wrapMode:TextEdit.Wrap;background:Rectangle { radius:12;color:"#12ffffff" } }
+            }
+            Copy { text:win.live.telegramStatus||"";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true;wrapMode:Text.WordWrap }
+            RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true }
+                QuietButton { text:"Закрыть";onClicked:telegramPopup.close() }
+                QuietButton { text:"Сохранить";prominent:true;enabled:!win.live.busy;onClicked:if(windowBridge.saveTelegram(telegramToken.text,telegramChats.text))telegramPopup.close() }
+            }
+        }
+    }
+    SettingsPopup {
+        id:manualVideoPopup;width:Math.min(win.width-60,560);height:330
+        property string path:""
+        onOpened:{path="";manualSong.text="";manualAccount.currentIndex=-1}
+        contentItem:ColumnLayout {
+            spacing:12
+            Copy { text:"Отправить отдельный MP4";font.pixelSize:22;font.weight:Font.DemiBold;Layout.fillWidth:true }
+            RowLayout { Layout.fillWidth:true
+                Copy { text:manualVideoPopup.path||"Файл не выбран";Layout.fillWidth:true;font.pixelSize:14 }
+                QuietButton { text:"Выбрать";enabled:!win.live.busy;onClicked:{let data=windowBridge.pickManualVideo();if(data.path){manualVideoPopup.path=data.path;manualSong.text=data.song;manualAccount.currentIndex=data.account}} }
+            }
+            SearchBox { id:manualSong;Layout.fillWidth:true;placeholderText:"Название песни";maximumLength:180 }
+            ComboBox { id:manualAccount;Layout.fillWidth:true;model:win.live.accounts||[];currentIndex:-1 }
+            Copy { text:win.live.telegramStatus||"";Layout.fillWidth:true;font.pixelSize:13;color:win.ink.muted;wrapMode:Text.WordWrap }
+            Item { Layout.fillHeight:true }
+            RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true }
+                QuietButton { text:"Закрыть";onClicked:manualVideoPopup.close() }
+                QuietButton { text:"Отправить";prominent:true;enabled:!!manualVideoPopup.path&&manualAccount.currentIndex>=0&&!win.live.busy;onClicked:windowBridge.sendManualVideo(manualVideoPopup.path,manualAccount.currentIndex,manualSong.text) }
+            }
+        }
+    }
+    SettingsPopup {
+        id:lyricsPopup;width:Math.min(win.width-60,600);height:440
+        onOpened:lyricsInput.text=""
+        contentItem:ColumnLayout {
+            spacing:12
+            Copy { text:"Текст песни";font.pixelSize:24;font.weight:Font.DemiBold }
+            Copy { text:"Одна фраза на строку. Расстановка будет черновой — проверь тайминги.";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true;wrapMode:Text.WordWrap }
+            ScrollView { Layout.fillWidth:true;Layout.fillHeight:true;clip:true
+                TextArea { id:lyricsInput;color:win.ink.fg;wrapMode:TextEdit.Wrap;placeholderText:"Вставь текст песни";background:Rectangle { radius:12;color:"#12ffffff" } }
+            }
+            RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true }
+                QuietButton { text:"Отмена";onClicked:lyricsPopup.close() }
+                QuietButton { text:"Распределить";prominent:true;enabled:lyricsInput.text.trim().length>0&&!win.live.busy&&!captionPage.dirty;onClicked:{let data=windowBridge.draftCaptions(captionPage.songKey,lyricsInput.text);if(data.rows){captionPage.applyDraft(data);lyricsPopup.close()}} }
+            }
+        }
     }
     // Native resizing from all eight edges; not active in maximized mode.
     Repeater {
