@@ -215,6 +215,100 @@ Window {
         Item { id: content; anchors.fill: parent }
     }
 
+
+    component Page: Item {
+        id: page
+        property int tab: -1
+        default property alias body: bodyColumn.data
+        anchors.fill: parent
+        opacity: win.activeTab===tab?1:0
+        visible: opacity>0.005
+        enabled: win.activeTab===tab
+        Behavior on opacity { NumberAnimation { duration: 280; easing.type: Easing.InOutCubic } }
+        transform: Translate { y: win.activeTab===page.tab?0:18; Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } } }
+        ColumnLayout { id:bodyColumn; anchors.fill:parent; spacing:14 }
+    }
+    component Heading: RowLayout {
+        property string title: ""
+        property string detail: ""
+        property string actionText: ""
+        signal action()
+        Layout.fillWidth:true
+        ColumnLayout {
+            Layout.fillWidth:true; spacing:5
+            Copy { text:parent.parent.title; font.pixelSize:34; font.weight:Font.DemiBold; Layout.fillWidth:true }
+            Copy { text:parent.parent.detail; color:win.ink.muted; font.pixelSize:14; Layout.fillWidth:true }
+        }
+        QuietButton { text:parent.actionText; visible:text!==""; prominent:true; onClicked:parent.action() }
+    }
+    component SearchBox: TextField {
+        id: field
+        implicitHeight:44
+        placeholderText:"Поиск"
+        font.family:uiFont; font.pixelSize:14
+        color:win.ink.fg; placeholderTextColor:"#938b9e"; selectionColor:"#7655b5"
+        leftPadding:16; rightPadding:16
+        background:Rectangle { radius:13; color:"#12ffffff"; border.color:field.activeFocus?"#9e7ad9":"#29ffffff"; Behavior on border.color { ColorAnimation { duration:180 } } }
+    }
+    component FilterBar: RowLayout {
+        id: filters
+        property var options: ["Все"]
+        property int current: 0
+        spacing:7
+        Repeater {
+            model:filters.options
+            delegate:QuietButton {
+                required property int index
+                required property string modelData
+                text:modelData; selected:filters.current===index
+                implicitHeight:37
+                onClicked:filters.current=index
+            }
+        }
+    }
+    component SampleArt: Rectangle {
+        id: picture
+        property int sample: 0
+        radius:15; color:"#17151f"; clip:true
+        Image { anchors.fill:parent; anchors.margins:1; source:"art/preview"+(picture.sample%3)+".svg"; fillMode:Image.PreserveAspectCrop }
+    }
+    component DataRow: Rectangle {
+        id: dataRow
+        property string title:""
+        property string detail:""
+        property string status:""
+        property string glyph:"projects"
+        property bool picked:false
+        signal activated()
+        width:parent?parent.width:0
+        height:62; radius:14
+        color:picked?"#48634891":rowHover.hovered?"#18ffffff":"#09ffffff"
+        border.color:picked?"#83b99ce7":"#15ffffff"
+        Behavior on color { ColorAnimation { duration:190 } }
+        HoverHandler { id:rowHover }
+        TapHandler { onTapped:dataRow.activated() }
+        RowLayout {
+            anchors.fill:parent; anchors.leftMargin:14; anchors.rightMargin:14; spacing:12
+            Rectangle {
+                width:36;height:36;radius:10;color:"#22b79ce3"
+                Glyph { anchors.centerIn:parent;glyph:dataRow.glyph }
+            }
+            ColumnLayout {
+                Layout.fillWidth:true;spacing:4
+                Copy { text:dataRow.title;Layout.fillWidth:true;font.pixelSize:16;font.weight:Font.DemiBold }
+                Copy { text:dataRow.detail;Layout.fillWidth:true;font.pixelSize:12;color:win.ink.muted }
+            }
+            Copy { text:dataRow.status; font.pixelSize:13; color:"#bca6e0" }
+            Glyph { glyph:"arrow";opacity:0.65 }
+        }
+    }
+    component CaptionField: TextField {
+        id: input
+        font.family:uiFont; font.pixelSize:15
+        color:win.ink.fg; selectionColor:"#7854bc"; selectByMouse:true
+        leftPadding:10;rightPadding:10
+        background:Rectangle { radius:9; color:input.activeFocus?"#24ffffff":"#07ffffff";border.color:input.activeFocus?"#77b79be5":"#00ffffff";Behavior on color { ColorAnimation { duration:180 } } }
+    }
     GlassPanel {
         id: sidebar
         objectName: "navGlass"
@@ -502,38 +596,301 @@ Window {
                         }
                     }
                 }
-                ColumnLayout {
-                    anchors.fill: parent; spacing: 18
-                    opacity: win.activeTab>0 && win.activeTab<8 ? 1 : 0
-                    visible: opacity>0.005; enabled: win.activeTab>0 && win.activeTab<8
-                    Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.InOutCubic } }
-                    transform: Translate { y: opacity>0.99 ? 0 : 20; Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } } }
-                    Copy { text: win.sections[win.activeTab]; font.pixelSize: 38; font.weight: Font.DemiBold }
-                    Copy { text: "Экран в разработке · демонстрационные данные"; color: win.ink.muted }
-                    GlassPanel {
-                        Layout.fillWidth: true; Layout.preferredHeight: 115; strength: 14
-                        RowLayout {
-                            anchors.fill: parent; anchors.margins: 24; spacing: 18
-                            Glyph { glyph: ["montage","media","songs","captions","profiles","projects","send","tasks","settings"][win.activeTab]; width: 34; height: 34 }
-                            Copy { text: "Рабочие данные не подключены"; font.pixelSize: 21; font.weight: Font.DemiBold }
-                            Item { Layout.fillWidth: true }
-                            QuietButton { text: "К монтажу"; onClicked: win.activeTab=0 }
+
+                Page {
+                    id:mediaPage; tab:1; objectName:"page1"
+                    property int chosen:-1
+                    property var clips:["Ночной город","Снежная улица","Вечерние огни","В движении","Туман","На рассвете","Тихий снег","Мокрый асфальт","Свет в окне"]
+                    Heading { title:"Медиатека"; detail:"Фрагменты для новых роликов"; actionText:"＋ Добавить"; onAction:win.notice="Импорт файлов появится после подключения рабочей библиотеки." }
+                    RowLayout {
+                        Layout.fillWidth:true
+                        SearchBox { id:mediaSearch; Layout.fillWidth:true; placeholderText:"Найти фрагмент" }
+                        QuietButton { text:mediaOrder.current?"Сначала старые":"Сначала новые"; onClicked:mediaOrder.current=1-mediaOrder.current }
+                    }
+                    FilterBar { id:mediaOrder; visible:false; options:["Новые","Старые"] }
+                    Flickable {
+                        Layout.fillWidth:true; Layout.fillHeight:true; clip:true; contentHeight:mediaGrid.height
+                        ScrollBar.vertical:ScrollBar {}
+                        GridLayout {
+                            id:mediaGrid; width:parent.width-8; columns:width>950?4:3; rowSpacing:12; columnSpacing:12
+                            Repeater {
+                                model:mediaOrder.current?mediaPage.clips.slice().reverse():mediaPage.clips
+                                delegate:Item {
+                                    required property int index
+                                    required property string modelData
+                                    visible: modelData.toLowerCase().indexOf(mediaSearch.text.toLowerCase())>=0
+                                    Layout.fillWidth:true; Layout.preferredHeight:mediaGrid.columns===4?174:185
+                                    SampleArt { id:thumb; width:parent.width; height:parent.height-43; sample:index }
+                                    Rectangle { anchors.fill:thumb; radius:15; color:"transparent"; border.width:mediaPage.chosen===index?2:1; border.color:mediaPage.chosen===index?"#b998ee":"#29ffffff" }
+                                    Rectangle { anchors.right:thumb.right;anchors.bottom:thumb.bottom;anchors.margins:8;width:49;height:25;radius:8;color:"#a015111d";Copy { anchors.centerIn:parent;text:"0:"+String(12+index);font.pixelSize:12 } }
+                                    Copy { y:thumb.height+8; width:parent.width; text:modelData; font.pixelSize:15;font.weight:Font.DemiBold }
+                                    Copy { y:thumb.height+28; text:"1080 × 1920"; color:win.ink.muted;font.pixelSize:12 }
+                                    TapHandler { onTapped:mediaPage.chosen=index }
+                                }
+                            }
                         }
                     }
-                    Item { Layout.fillHeight: true }
                 }
-                ColumnLayout {
-                    objectName: "settingsPage"
-                    anchors.fill: parent; spacing: 20
-                    transform: Translate { y: win.activeTab===8 ? 0 : 24; Behavior on y { NumberAnimation { duration: 340; easing.type: Easing.OutCubic } } }
-                    opacity: win.activeTab===8 ? 1 : 0
-                    visible: opacity>0.005; enabled: win.activeTab===8
-                    Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.InOutCubic } }
-                    Copy { text:"Настройки стекла";font.pixelSize:38;font.weight:Font.DemiBold }
-                    Copy { text:"Сравни материал с фоном и оцени плавность.";color:win.ink.muted }
+                Page {
+                    id:songsPage; tab:2;objectName:"page2"
+                    property int selectedSong:-1
+                    property var tracks:[["voidlove — Юбочка","12 фраз · 4 проекта",true],["Борис КолBASSoFF — Она не из тех","18 фраз · 6 проектов",true],["Арчик — Чудит","8 фраз · 2 проекта",false],["Ночной Хулиган — Тайны","Нет текста",false],["Seewoow — По секрету на весь мир","21 фраза · 3 проекта",true],["Маджи — Хищная","Черновик",false]]
+                    Heading { title:"Песни";detail:"Треки и сохранённые тексты"; actionText:"＋ Добавить";onAction:win.notice="Добавление песни — в будущей рабочей интеграции." }
+                    RowLayout { Layout.fillWidth:true
+                        SearchBox { id:songSearch;Layout.fillWidth:true;placeholderText:"Найти песню" }
+                        FilterBar { id:songFilter;options:["Все","Проверено","Черновики"] }
+                        QuietButton { text:"Сбросить";onClicked:{songFilter.current=0;songSearch.clear()} }
+                    }
+                    Flickable {
+                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:songRows.height
+                        ScrollBar.vertical:ScrollBar {}
+                        Column {
+                            id:songRows;width:parent.width-8;spacing:7
+                            Repeater {
+                                model:songsPage.tracks
+                                delegate:DataRow {
+                                    required property int index;required property var modelData
+                                    visible:modelData[0].toLowerCase().indexOf(songSearch.text.toLowerCase())>=0 && (songFilter.current===0 || modelData[2]===(songFilter.current===1))
+                                    title:modelData[0];detail:modelData[1];status:modelData[2]?"✓ Проверено":"Черновик";glyph:"songs";picked:songsPage.selectedSong===index
+                                    onActivated:songsPage.selectedSong=index
+                                }
+                            }
+                        }
+                    }
+                    RowLayout { Layout.fillWidth:true; Item { Layout.fillWidth:true }
+                        QuietButton { text:"Редактировать текст";enabled:songsPage.selectedSong>=0;prominent:true;onClicked:win.activeTab=3 }
+                    }
+                }
+                Page {
+                    id:captionPage;tab:3;objectName:"page3"
+                    property int selectedPhrase:0
+                    property real cursor:0.31
+                    property bool previewPlaying:false
+                    Heading { title:"Редактор субтитров";detail:"voidlove — Юбочка";actionText:"Сохранить";onAction:win.notice="Изменения сохранены в текущем демо-сеансе." }
+                    ListModel {
+                        id:phrases
+                        ListElement { start:"00:00.0"; end:"00:02.4"; phrase:"Ночь за окном" }
+                        ListElement { start:"00:02.4"; end:"00:05.2"; phrase:"И мы опять одни" }
+                        ListElement { start:"00:05.2"; end:"00:08.6"; phrase:"Не отпускай меня" }
+                        ListElement { start:"00:08.6"; end:"00:12.0"; phrase:"До самого утра" }
+                        ListElement { start:"00:12.0"; end:"00:16.5"; phrase:"Только ты и я" }
+                        ListElement { start:"00:16.5"; end:"00:20.0"; phrase:"Останься рядом" }
+                    }
                     RowLayout {
-                        QuietButton { text:win.glassEnabled?"Шейдер включён":"Шейдер выключен"; selected:win.glassEnabled;onClicked:win.glassEnabled=!win.glassEnabled }
-                        QuietButton { text:win.motionEnabled?"Фон движется":"Фон на паузе";selected:win.motionEnabled;onClicked:win.motionEnabled=!win.motionEnabled }
+                        Layout.fillWidth:true;Layout.fillHeight:true;spacing:16
+                        ColumnLayout {
+                            Layout.fillWidth:true;Layout.fillHeight:true;spacing:8
+                            RowLayout { Layout.fillWidth:true
+                                Copy { text:"Тайминг";font.pixelSize:14;color:win.ink.muted;Layout.preferredWidth:180 }
+                                Copy { text:"Текст фразы";font.pixelSize:14;color:win.ink.muted;Layout.fillWidth:true }
+                            }
+                            Flickable {
+                                Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:phraseRows.height
+                                ScrollBar.vertical:ScrollBar {}
+                                Column {
+                                    id:phraseRows;width:parent.width-6;spacing:6
+                                    Repeater {
+                                        model:phrases
+                                        delegate:Rectangle {
+                                            id:phraseRow
+                                            required property int index; required property string start;required property string end;required property string phrase
+                                            width:parent.width;height:48;radius:12
+                                            color:captionPage.selectedPhrase===index?"#3b7651ad":"#0cffffff"
+                                            border.color:captionPage.selectedPhrase===index?"#77bda0eb":"#18ffffff"
+                                            Behavior on color { ColorAnimation { duration:180 } }
+                                            RowLayout {
+                                                anchors.fill:parent;anchors.margins:5;spacing:5
+                                                CaptionField { text:phraseRow.start;Layout.preferredWidth:85;Layout.fillHeight:true;onActiveFocusChanged:if(activeFocus)captionPage.selectedPhrase=phraseRow.index;onEditingFinished:phrases.setProperty(phraseRow.index,"start",text) }
+                                                CaptionField { text:phraseRow.end;Layout.preferredWidth:85;Layout.fillHeight:true;onActiveFocusChanged:if(activeFocus)captionPage.selectedPhrase=phraseRow.index;onEditingFinished:phrases.setProperty(phraseRow.index,"end",text) }
+                                                CaptionField { text:phraseRow.phrase;Layout.fillWidth:true;Layout.fillHeight:true;onActiveFocusChanged:if(activeFocus)captionPage.selectedPhrase=phraseRow.index;onEditingFinished:phrases.setProperty(phraseRow.index,"phrase",text) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth:true
+                                QuietButton { text:"＋ Фраза";onClicked:{phrases.append({start:"00:20.0",end:"00:22.0",phrase:"Новая фраза"});captionPage.selectedPhrase=phrases.count-1} }
+                                QuietButton { text:"Удалить";enabled:phrases.count>0;onClicked:{phrases.remove(captionPage.selectedPhrase);captionPage.selectedPhrase=Math.max(0,Math.min(captionPage.selectedPhrase,phrases.count-1))} }
+                                Item { Layout.fillWidth:true }
+                            }
+                        }
+                        GlassPanel {
+                            Layout.preferredWidth:workspace.width<900?192:230;Layout.fillHeight:true;corner:20;opticalEnabled:false
+                            ColumnLayout {
+                                anchors.fill:parent;anchors.margins:12;spacing:9
+                                Copy { text:"Предпросмотр";font.pixelSize:15;font.weight:Font.DemiBold;Layout.fillWidth:true }
+                                SampleArt {
+                                    Layout.fillWidth:true;Layout.fillHeight:true;sample:0
+                                    Copy { anchors.centerIn:parent;width:parent.width-20;text:phrases.count?phrases.get(captionPage.selectedPhrase).phrase:"";font.pixelSize:20;font.weight:Font.Bold;wrapMode:Text.WordWrap;horizontalAlignment:Text.AlignHCenter;style:Text.Outline;styleColor:"#18121e" }
+                                }
+                                QuietButton { text:captionPage.previewPlaying?"Ⅱ  Пауза":"▶  Смотреть";Layout.fillWidth:true;onClicked:captionPage.previewPlaying=!captionPage.previewPlaying }
+                            }
+                        }
+                    }
+                    GlassPanel {
+                        Layout.fillWidth:true;Layout.preferredHeight:124;corner:18;opticalEnabled:false
+                        ColumnLayout {
+                            anchors.fill:parent;anchors.margins:12;spacing:7
+                            RowLayout { Layout.fillWidth:true;Copy { text:"Таймлайн";font.pixelSize:14;font.weight:Font.DemiBold };Item { Layout.fillWidth:true };Copy { text:(captionPage.cursor*20).toFixed(1)+" / 20 с";font.pixelSize:13;color:win.ink.muted } }
+                            Item {
+                                id:timeline;Layout.fillWidth:true;Layout.fillHeight:true
+                                Row {
+                                    anchors.fill:parent;spacing:3
+                                    Repeater {
+                                        model:Math.max(1,phrases.count)
+                                        delegate:Rectangle {
+                                            required property int index
+                                            width:Math.max(1,(timeline.width-3*(phrases.count-1))/Math.max(1,phrases.count));height:34;radius:7
+                                            color:captionPage.selectedPhrase===index?"#966ccf":"#5f466e"
+                                            Copy { anchors.centerIn:parent;width:parent.width-8;text:phrases.count?phrases.get(index).phrase:"";font.pixelSize:11;horizontalAlignment:Text.AlignHCenter }
+                                            TapHandler { onTapped:{captionPage.selectedPhrase=index;captionPage.cursor=index/Math.max(1,phrases.count)} }
+                                        }
+                                    }
+                                }
+                                Rectangle { x:Math.min(timeline.width-2,timeline.width*captionPage.cursor);width:2;height:timeline.height;radius:1;color:"#e9d8ff";Behavior on x { NumberAnimation { duration:100 } } }
+                                Slider { anchors.bottom:parent.bottom;width:parent.width;height:22;from:0;to:1;value:captionPage.cursor;onMoved:captionPage.cursor=value }
+                            }
+                        }
+                    }
+                    Timer { interval:100;repeat:true;running:captionPage.previewPlaying&&win.activeTab===3;onTriggered:captionPage.cursor=(captionPage.cursor+0.005)%1 }
+                }
+                Page {
+                    tab:4;objectName:"page4"
+                    Heading { title:"Эталоны";detail:"Индивидуальный стиль каждого аккаунта" }
+                    GridLayout {
+                        Layout.fillWidth:true;columns:2;columnSpacing:12;rowSpacing:12
+                        Repeater {
+                            model:[["Unison Muz","Локальный стиль","Inter Tight","#7656b8"],["Ruslan","Ember Noir","Russo One","#b57c58"],["Снег / чат","Frozen Memories · 60 FPS","Segoe UI","#5487bd"],["Green Music","Green Phantom · 30 FPS","Segoe UI","#338e76"]]
+                            delegate:GlassPanel {
+                                required property int index;required property var modelData
+                                Layout.fillWidth:true;Layout.preferredHeight:180;corner:22;opticalEnabled:false;hoverable:true
+                                ColumnLayout {
+                                    anchors.fill:parent;anchors.margins:16;spacing:9
+                                    RowLayout {
+                                        Layout.fillWidth:true
+                                        Rectangle { width:42;height:42;radius:12;color:modelData[3];Copy { anchors.centerIn:parent;text:modelData[0].charAt(0);font.pixelSize:20;font.weight:Font.Bold } }
+                                        Copy { text:modelData[0];font.pixelSize:20;font.weight:Font.DemiBold;Layout.fillWidth:true }
+                                    }
+                                    Copy { text:modelData[1];color:win.ink.muted;font.pixelSize:14;Layout.fillWidth:true }
+                                    Copy { text:"✓ "+modelData[2];color:"#8fcdb3";font.pixelSize:13 }
+                                    Item { Layout.fillHeight:true }
+                                    RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true };QuietButton { text:"Заменить шрифт";onClicked:win.notice="Демо: исходные стили не изменены." } }
+                                }
+                            }
+                        }
+                    }
+                    Item { Layout.fillHeight:true }
+                }
+                Page {
+                    id:projectsPage;tab:5;objectName:"page5"
+                    property int picked:-1
+                    property var projects:[["Она не из тех","Green Music · 15 дек.","Готово"],["Она не из тех","Unison Muz · 15 дек.","Готово"],["Чудит","Green Music · 15 дек.","Готово"],["Юбочка","Unison Muz · 14 дек.","Без экспорта"],["Тайны","Green Music · 14 дек.","Готово"],["Хищная","Unison Muz · 13 дек.","Без экспорта"]]
+                    Heading { title:"Проекты";detail:"История монтажа и готовые видео" }
+                    RowLayout {
+                        Layout.fillWidth:true;spacing:10
+                        Repeater {
+                            model:[["161","Всего проектов"],["138","Видео готово"],["23","Без экспорта"]]
+                            delegate:GlassPanel {
+                                required property var modelData
+                                Layout.fillWidth:true;Layout.preferredHeight:82;corner:17;opticalEnabled:false
+                                ColumnLayout { anchors.fill:parent;anchors.margins:13;spacing:4;Copy { text:modelData[0];font.pixelSize:28;font.weight:Font.DemiBold };Copy { text:modelData[1];color:win.ink.muted;font.pixelSize:13 } }
+                            }
+                        }
+                    }
+                    SearchBox { id:projectSearch;Layout.fillWidth:true;placeholderText:"Найти проект" }
+                    RowLayout { Layout.fillWidth:true
+                        FilterBar { id:projectState;options:["Все","Готово","Без экспорта"] }
+                        Item { Layout.fillWidth:true }
+                        QuietButton { text:"Сбросить";onClicked:{projectState.current=0;projectSearch.clear()} }
+                    }
+                    Flickable {
+                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:projectRows.height;ScrollBar.vertical:ScrollBar {}
+                        Column { id:projectRows;width:parent.width-8;spacing:7
+                            Repeater {
+                                model:projectsPage.projects
+                                delegate:DataRow {
+                                    required property int index;required property var modelData
+                                    visible:(modelData[0]+" "+modelData[1]).toLowerCase().indexOf(projectSearch.text.toLowerCase())>=0&&(projectState.current===0||modelData[2]===projectState.options[projectState.current])
+                                    title:modelData[0];detail:modelData[1];status:modelData[2];picked:projectsPage.picked===index;onActivated:projectsPage.picked=index
+                                }
+                            }
+                        }
+                    }
+                    RowLayout { Layout.fillWidth:true;Item { Layout.fillWidth:true };QuietButton { text:"Редактор текста";enabled:projectsPage.picked>=0;onClicked:win.activeTab=3 };QuietButton { text:"К отгрузке";prominent:true;enabled:projectsPage.picked>=0;onClicked:win.activeTab=6 } }
+                }
+                Page {
+                    id:deliveryPage;tab:6;objectName:"page6"
+                    property bool automatic:false
+                    property int chosen:0
+                    Heading { title:"Отгрузка";detail:"Подготовленные ролики для Telegram" }
+                    GlassPanel {
+                        Layout.fillWidth:true;Layout.preferredHeight:74;corner:20;opticalEnabled:false
+                        RowLayout {
+                            anchors.fill:parent;anchors.margins:14
+                            Copy { text:"Режим отправки";font.pixelSize:16;font.weight:Font.DemiBold;Layout.fillWidth:true }
+                            FilterBar { id:deliveryMode;options:["С проверкой","Автоматически"];onCurrentChanged:deliveryPage.automatic=current===1 }
+                        }
+                    }
+                    RowLayout { Layout.fillWidth:true
+                        Copy { text:"Готовые видео";font.pixelSize:22;font.weight:Font.DemiBold;Layout.fillWidth:true }
+                        FilterBar { id:deliveryState;options:["Готово","Отправлено"] }
+                    }
+                    Flickable {
+                        Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentHeight:deliveryRows.height;ScrollBar.vertical:ScrollBar {}
+                        Column {
+                            id:deliveryRows;width:parent.width-8;spacing:7
+                            Repeater {
+                                model:deliveryState.current?["Тайны","Чудит"]:["Юбочка","Она не из тех","Хищная","Тихий снег"]
+                                delegate:DataRow {
+                                    required property int index;required property string modelData
+                                    title:modelData;detail:index%2===0?"Unison Muz · 1080p":"Green Music · 1080p";status:deliveryState.current?"Отправлено":"Готово";glyph:"send";picked:deliveryPage.chosen===index;onActivated:deliveryPage.chosen=index
+                                }
+                            }
+                        }
+                    }
+                    RowLayout { Layout.fillWidth:true;Copy { text:"Демонстрация · Telegram не подключён";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true };QuietButton { text:"Отправить выбранное";prominent:true;enabled:deliveryState.current===0;onClicked:win.notice="Демо: сообщения в Telegram не отправляются." } }
+                }
+                Page {
+                    tab:7;objectName:"page7"
+                    Heading { title:"Обработка";detail:"Очередь задач" }
+                    GlassPanel {
+                        Layout.fillWidth:true;Layout.preferredHeight:145;corner:22;opticalEnabled:false
+                        ColumnLayout {
+                            anchors.fill:parent;anchors.margins:18;spacing:13
+                            RowLayout { Layout.fillWidth:true;Glyph { glyph:"tasks" };Copy { text:"Юбочка · Unison Muz";font.pixelSize:19;font.weight:Font.DemiBold;Layout.fillWidth:true };Copy { text:"68%";font.pixelSize:22;font.weight:Font.DemiBold;color:"#c4a4ef" } }
+                            Rectangle { Layout.fillWidth:true;height:8;radius:4;color:"#1cffffff";Rectangle { width:parent.width*0.68;height:8;radius:4;gradient:Gradient { orientation:Gradient.Horizontal;GradientStop { position:0;color:"#7350b9" };GradientStop { position:1;color:"#bb96ec" } } } }
+                            Copy { text:"Рендеринг · пример состояния";font.pixelSize:13;color:win.ink.muted }
+                        }
+                    }
+                    Copy { text:"Последние задачи";font.pixelSize:21;font.weight:Font.DemiBold }
+                    ColumnLayout {
+                        Layout.fillWidth:true;spacing:7
+                        DataRow { Layout.fillWidth:true;title:"Она не из тех";detail:"Экспорт · 1080p";status:"✓ Завершено";glyph:"check" }
+                        DataRow { Layout.fillWidth:true;title:"Тайны";detail:"Подготовка субтитров";status:"✓ Завершено";glyph:"check" }
+                    }
+                    Item { Layout.fillHeight:true }
+                }
+                Page {
+                    tab:8;objectName:"settingsPage"
+                    Heading { title:"Настройки";detail:"Интерфейс и предпочтения" }
+                    GlassPanel {
+                        Layout.fillWidth:true;Layout.preferredHeight:170;corner:22;opticalEnabled:false
+                        ColumnLayout {
+                            anchors.fill:parent;anchors.margins:16;spacing:12
+                            Copy { text:"Внешний вид";font.pixelSize:21;font.weight:Font.DemiBold }
+                            RowLayout { Layout.fillWidth:true;Copy { text:"Оптическое стекло";Layout.fillWidth:true };QuietButton { text:win.glassEnabled?"Включено":"Выключено";selected:win.glassEnabled;onClicked:win.glassEnabled=!win.glassEnabled } }
+                            RowLayout { Layout.fillWidth:true;Copy { text:"Движение фона";Layout.fillWidth:true };QuietButton { text:win.motionEnabled?"Включено":"На паузе";selected:win.motionEnabled;onClicked:win.motionEnabled=!win.motionEnabled } }
+                        }
+                    }
+                    GlassPanel {
+                        Layout.fillWidth:true;Layout.preferredHeight:150;corner:22;opticalEnabled:false
+                        ColumnLayout {
+                            anchors.fill:parent;anchors.margins:16;spacing:12
+                            Copy { text:"Монтаж и хранение";font.pixelSize:21;font.weight:Font.DemiBold }
+                            RowLayout { Layout.fillWidth:true;Copy { text:"Экспорт после монтажа";Layout.fillWidth:true };QuietButton { text:win.autoExport?"Включено":"Выключено";selected:win.autoExport;onClicked:win.autoExport=!win.autoExport } }
+                            Copy { text:"Рабочие пути и подключения сохранены в стабильной программе.";color:win.ink.muted;font.pixelSize:13;Layout.fillWidth:true }
+                        }
                     }
                     Item { Layout.fillHeight:true }
                 }

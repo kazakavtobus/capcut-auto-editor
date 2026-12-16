@@ -179,12 +179,27 @@ def main():
                 if abs(report['nav_end']-384)>2:raise RuntimeError('Animated navigation did not settle')
                 obj.setProperty('activeTab',0)
                 window.resize(1050,790)
-            else:
+            elif stage==6:
                 capture('glass-compact')
                 stats=window.findChild(QObject,'statsGlass')
                 button=window.findChild(QObject,'createProjects')
                 if not obj.property('navInsetOk') or not stats.property('visible') or not button.property('visible'):raise RuntimeError('Compact layout lost navigation or controls')
                 report['compact_size']=[window.width(),window.height()]
+                report['pages']=[]
+                obj.setProperty('activeTab',1)
+                QTimer.singleShot(800,lambda:advance(21))
+                return
+            elif stage>=21 and stage<=28:
+                tab=stage-20
+                name='settingsPage' if tab==8 else 'page'+str(tab)
+                page=visual_item(name)
+                if not page.isVisible() or page.width()<650 or page.height()<500:raise RuntimeError('Invalid page geometry: '+name)
+                capture('page-'+str(tab)+'-compact')
+                report['pages'].append({'tab':tab,'size':[page.width(),page.height()]})
+                if tab<8:
+                    obj.setProperty('activeTab',tab+1)
+                    QTimer.singleShot(800,lambda:advance(stage+1))
+                    return
                 report['ok']=True
                 (out/'report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
                 print(report);app.exit(0);return
