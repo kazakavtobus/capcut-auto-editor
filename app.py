@@ -1247,7 +1247,7 @@ class MainWindow(QMainWindow):
             for sep in (' — ',' - '):
                 if name.startswith(account+sep):name=name[len(account+sep):];break
             title=btn(name,'quiet',lambda _=False,p=path:QDesktopServices.openUrl(QUrl.fromLocalFile(str(p))))
-            title.setToolTip(name+'\n'+str(path));title.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);cl.addWidget(title)
+            title.setToolTip(name+'\n'+str(path));title.setObjectName('recentTitle');title.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);cl.addWidget(title)
             meta=horizontal(space=5);avatar=account_avatar(str(row.get('account','1')),account);avatar.setFixedSize(23,23);avatar.setStyleSheet(avatar.styleSheet().replace('19px','12px').replace('13px','7px'));meta.addWidget(avatar)
             tag=label(account,'accountTag');tag.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Preferred);tag.setToolTip(account);meta.addWidget(tag,1)
             created=QDateTime.fromSecsSinceEpoch(int(row.get('created') or 0)).toString('dd.MM, HH:mm');meta.addWidget(label(created,'muted'));cl.addLayout(meta);self.recent_layout.addWidget(c,1)
@@ -1732,7 +1732,7 @@ class MainWindow(QMainWindow):
         w.setWindowFlags(Qt.Widget);w.setAttribute(Qt.WA_TranslucentBackground,False)
         w.setMinimumSize(0,0)
         for title in w.findChildren(TitleBar):title.hide()
-        scroll=QScrollArea();scroll.setObjectName('workspaceScroll');scroll.viewport().setObjectName('workspaceViewport');scroll.setWidgetResizable(True);scroll.setWidget(w)
+        scroll=QScrollArea();scroll.setObjectName('workspaceScroll');scroll.viewport().setObjectName('workspaceViewport');scroll.viewport().setAutoFillBackground(False);scroll.setWidgetResizable(True);scroll.setWidget(w)
         self.pages.removeWidget(old);self.pages.insertWidget(index,scroll);old.deleteLater()
         flatten_workspace(w)
         if not isinstance(w,ManualSongDialog):w.rejected.connect(lambda:QTimer.singleShot(0,w.show))
@@ -1908,7 +1908,9 @@ class MainWindow(QMainWindow):
                 self.profiles_page.task.connect(self.set_task)
             else:self.profiles_page.refresh()
         elif index==7:
-            self.projects_page=self.embed(7,ProjectsDialog(self,SETTINGS.get('media_root'),SETTINGS))
+            if self.projects_page is None:self.projects_page=self.embed(7,ProjectsDialog(self,SETTINGS.get('media_root'),SETTINGS))
+            else:
+                self.projects_page.refresh()
         if index==9:
             for i,a in enumerate(('1','2','3','4')):self.tg_account.setItemText(i,account_name(SETTINGS,a))
             self.telegram_preview();self.refresh_export_list()

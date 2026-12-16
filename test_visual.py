@@ -164,7 +164,11 @@ class VisualTests(unittest.TestCase):
                         # Search and empty state must also render correctly.
                         w.media_page.search.setText('не существует');self.settle()
                         self.assertEqual(grid.count(),0);self.assertTrue(w.media_page.empty.isVisible())
-                        w.media_page.search.clear();self.settle()
+                        w.media_page.clear_media_filters();self.settle();self.assertEqual(grid.count(),6)
+                    if page==4:
+                        w.songs_page.song_state.setCurrentIndex(1);w.songs_page.clear_song_filters();self.assertEqual(w.songs_page.song_state.currentIndex(),0)
+                    if page==7:
+                        self.assertEqual(w.projects_page.objectName(),'embeddedPage');w.projects_page.sort_filter.setCurrentIndex(2);w.projects_page.clear_filters();self.assertEqual(w.projects_page.sort_filter.currentIndex(),0)
                     if page==5:
                         editor=w.subtitle_page;self.assertEqual(editor.objectName(),'embeddedPage');self.assertEqual(type(editor.table).__name__,'PhraseTable');hits=[];editor.space_playback.action=lambda:hits.append(1)
                         editor.table.setFocus();self.settle();QTest.keyClick(editor.table,Qt.Key_Space);self.assertEqual(hits,[1])

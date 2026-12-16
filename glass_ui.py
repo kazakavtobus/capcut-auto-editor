@@ -1,6 +1,6 @@
 """Glass-inspired native Qt surfaces, subtle motion and safe playback shortcuts."""
 from PySide6.QtCore import Qt, QObject, QEvent, Property, QPropertyAnimation, QEasingCurve, QRectF, QProcess, Signal, QSize, QPointF, QPoint
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QRadialGradient, QLinearGradient, QPen, QPixmap, QFont, QFontDatabase, QRawFont, QRegion
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QRadialGradient, QLinearGradient, QPen, QPixmap, QFont, QFontDatabase, QRawFont, QRegion, QBrush, QImage
 from PySide6.QtWidgets import (QApplication,QWidget,QPushButton,QLineEdit,QTextEdit,QPlainTextEdit,
     QAbstractSpinBox,QAbstractItemView,QComboBox,QSizePolicy,QCheckBox,QGraphicsOpacityEffect,QFrame,QLabel,QHBoxLayout,QTableWidget,QStyledItemDelegate,QStyle,QMenu,QButtonGroup,QHeaderView)
 import array, math, sys
@@ -64,6 +64,15 @@ class GlassBackdrop(QWidget):
             # A blurred copy of the actual background, cached per size / DPI.
             small=pix.toImage().scaled(max(1,w//14),max(1,h//14),Qt.IgnoreAspectRatio,Qt.SmoothTransformation)
             small.setDevicePixelRatio(1)
+            # The renderer already bundles Pillow; a small Gaussian pass gives
+            # true blur of the shared ambient artwork, then upscale once.
+            try:
+                from PIL import Image,ImageFilter
+                rgba=small.convertToFormat(QImage.Format_RGBA8888)
+                blurred=Image.frombytes('RGBA',(rgba.width(),rgba.height()),bytes(rgba.bits())).filter(ImageFilter.GaussianBlur(radius=2.2))
+                raw=blurred.tobytes();small=QImage(raw,rgba.width(),rgba.height(),rgba.width()*4,QImage.Format_RGBA8888).copy()
+            except Exception:
+                pass
             self.frost=QPixmap.fromImage(small.scaled(w,h,Qt.IgnoreAspectRatio,Qt.SmoothTransformation));self.frost.setDevicePixelRatio(1)
         p.drawPixmap(0,0,self._cache)
 
@@ -119,21 +128,29 @@ class AnimatedButton(QPushButton):
     def __init__(self,text='',parent=None):
         super().__init__(text,parent);self._hover=0.
         self.motion=QPropertyAnimation(self,b'hoverLevel',self);self.motion.setDuration(220);self.motion.setEasingCurve(QEasingCurve.OutCubic)
+        self._selected=0.;self.select_motion=QPropertyAnimation(self,b'selectLevel',self);self.select_motion.setDuration(250);self.select_motion.setEasingCurve(QEasingCurve.OutCubic);self.toggled.connect(self.animate_select)
     def get_hover(self):return self._hover
     def set_hover(self,value):self._hover=float(value);self.update()
     hoverLevel=Property(float,get_hover,set_hover)
+    def get_selected(self):return self._selected
+    def set_selected(self,value):self._selected=float(value);self.update()
+    selectLevel=Property(float,get_selected,set_selected)
+    def animate_select(self,on):
+        self.select_motion.stop();self.select_motion.setStartValue(self._selected);self.select_motion.setEndValue(float(on));self.select_motion.start()
     def animate(self,end):
         self.motion.stop();self.motion.setStartValue(self._hover);self.motion.setEndValue(float(end));self.motion.start()
     def enterEvent(self,e):super().enterEvent(e);self.animate(1)
     def leaveEvent(self,e):super().leaveEvent(e);self.animate(0)
     def paintEvent(self,e):
         super().paintEvent(e)
-        if self._hover<.01 or not self.isEnabled():return
+        if not self.isEnabled() or (self._hover<.01 and self._selected<.01 and not self.isDown()):return
         p=QPainter(self);p.setRenderHint(QPainter.Antialiasing);p.setPen(Qt.NoPen)
         r=QRectF(self.rect()).adjusted(1,1,-1,-1)
         sheen=QLinearGradient(0,0,r.width(),r.height());sheen.setColorAt(0,QColor(240,232,255,round(34*self._hover)));sheen.setColorAt(1,QColor(190,158,235,round(7*self._hover)))
-        p.setBrush(sheen if dark() else QColor(90,60,145,round(12*self._hover)))
+        p.setBrush(QBrush(sheen) if dark() else QBrush(QColor(90,60,145,round(12*self._hover))))
         p.drawRoundedRect(r,12,12)
+        if self.objectName() in ('nav','filterChip') and self._selected:
+            p.setBrush(QColor(159,132,215,round(30*self._selected)));p.setPen(QPen(QColor(207,187,249,round(75*self._selected)),1));p.drawRoundedRect(r,12,12);p.setPen(Qt.NoPen)
         if self.isDown():p.setBrush(QColor(0,0,0,24));p.drawRoundedRect(r,12,12)
 
 class AudioWave(QWidget):
@@ -296,7 +313,7 @@ def flatten_workspace(widget):
     widget.setStyleSheet('QDialog#embeddedPage {background:transparent;border:0;} QFrame#windowShell,QFrame#editorShell {background:transparent;border:0;}')
     for shell in widget.findChildren(QFrame):
         if shell.objectName() in ('windowShell','editorShell'):
-            shell.setAutoFillBackground(False);shell.setStyleSheet('background:transparent;border:0;')
+            shell.setObjectName('editorShell');shell.setAutoFillBackground(False);shell.setAttribute(Qt.WA_StyledBackground,True);shell.setStyleSheet('QFrame#editorShell {background:transparent;border:0;}')
 
 def round_window(host):
     """Native DWM corners when available; shape fallback for older Windows."""
