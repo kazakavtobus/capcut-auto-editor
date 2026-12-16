@@ -886,6 +886,9 @@ QuietButton { text:"К отгрузке";prominent:true;enabled:projectsPage.pic
                     property var sentVideos:["Тайны","Чудит"]
                     property var selectedVideos:[]
                     readonly property int selectionCount:selectedVideos.length
+                    readonly property int readyCount:readyVideos.length
+                    readonly property int sentCount:sentVideos.length
+                    readonly property bool confirmationVisible:deliveryConfirm.visible
                     function toggleVideo(name) {
                         let next=selectedVideos.slice()
                         let at=next.indexOf(name)
@@ -946,17 +949,33 @@ QuietButton { text:"К отгрузке";prominent:true;enabled:projectsPage.pic
                         Copy { text:"Демонстрация · Telegram не подключён";font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true }
                         QuietButton { objectName:"deliverySend";text:"Отправить ("+deliveryPage.selectionCount+")";fixedWidth:170;prominent:true;enabled:deliveryState.current===0&&deliveryPage.selectionCount>0;onClicked:deliveryConfirm.open() }
                     }
-                    Dialog {
+                    Popup {
                         id:deliveryConfirm
-                        parent:Overlay.overlay; anchors.centerIn:parent
-                        modal:true; title:"Отправка роликов";padding:20
+                        parent:Overlay.overlay
+                        anchors.centerIn:parent
+                        width:420; height:190
+                        modal:true; focus:true; padding:20
+                        closePolicy:Popup.CloseOnEscape
                         background:Rectangle { radius:20;color:"#272133";border.color:"#8b69b4" }
-                        contentItem:Copy { text:"Отметить выбранные ролики ("+deliveryPage.selectionCount+") как отправленные в демо?";width:340;wrapMode:Text.WordWrap;font.pixelSize:16 }
-                        footer:RowLayout {
-                            spacing:8
-                            Item { Layout.fillWidth:true }
-                            QuietButton { text:"Отмена";onClicked:deliveryConfirm.close() }
-                            QuietButton { text:"Подтвердить";prominent:true;onClicked:{deliveryConfirm.close();deliveryPage.demoSend()} }
+                        contentItem:ColumnLayout {
+                            spacing:12
+                            Copy {
+                                text:"Отправка роликов"
+                                font.pixelSize:22; font.weight:Font.DemiBold
+                                Layout.fillWidth:true
+                            }
+                            Copy {
+                                text:"Отметить выбранные ролики ("+deliveryPage.selectionCount+") как отправленные в демо?"
+                                Layout.fillWidth:true; Layout.fillHeight:true
+                                wrapMode:Text.WordWrap; font.pixelSize:16
+                                elide:Text.ElideNone
+                            }
+                            RowLayout {
+                                Layout.fillWidth:true; spacing:8
+                                Item { Layout.fillWidth:true }
+                                QuietButton { objectName:"deliveryCancel";text:"Отмена";onClicked:deliveryConfirm.close() }
+                                QuietButton { objectName:"deliveryApprove";text:"Подтвердить";prominent:true;onClicked:{deliveryConfirm.close();deliveryPage.demoSend()} }
+                            }
                         }
                     }
                 }

@@ -314,7 +314,23 @@ def main():
                     capture('delivery-all-selected')
                     click_item('deliverySelectAll')
                     if page.property('selectionCount')!=0:raise RuntimeError('Delivery clear selection failed')
+                    # Exercise the confirmation UI, not only the selection model.
+                    click_item('deliveryRow0')
+                    click_item('deliveryRow1')
+                    click_item('deliverySend')
+                    QTest.qWait(350)
+                    if not page.property('confirmationVisible'):raise RuntimeError('Delivery confirmation did not open')
+                    capture('delivery-confirmation')
+                    click_item('deliveryCancel')
+                    QTest.qWait(250)
+                    if page.property('confirmationVisible') or page.property('selectionCount')!=2 or page.property('readyCount')!=4:raise RuntimeError('Cancellation changed the delivery list')
+                    click_item('deliverySend')
+                    QTest.qWait(350)
+                    click_item('deliveryApprove')
+                    QTest.qWait(300)
+                    if page.property('selectionCount')!=0 or page.property('readyCount')!=2 or page.property('sentCount')!=4:raise RuntimeError('Demo delivery confirmation did not move exactly the selected videos')
                     report['delivery_multiselect']='ok'
+                    report['delivery_confirmation']='ok'
                 if tab==8:
                     if not visual_item('checkUpdates').isVisible():raise RuntimeError('Update check button missing')
                     report['update_control']='ok'
