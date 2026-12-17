@@ -22,7 +22,7 @@ class PreviewTests(unittest.TestCase):
             return {'tag_name':tag,'prerelease':pre,'draft':False,'assets':[
                 {'name':name,'browser_download_url':prefix+name} for name in (u.INSTALLER_NAME,u.CHECKSUM_NAME)]}
         releases=[release('v99.0.0',False),release('preview-v9.0.2',True),release('preview-v9.0.1',True)]
-        with patch.object(u,'_download',return_value=json.dumps(releases).encode()),patch.object(u,'VERSION','9.0.1'):
+        with patch.object(u,'_download',return_value=json.dumps(releases).encode()),patch.object(u,'VERSION','9.0.1'),patch.object(u,'CHANNEL','preview'):
             self.assertEqual(u.check_release()['tag'],'preview-v9.0.2')
 
 if __name__=='__main__':unittest.main()

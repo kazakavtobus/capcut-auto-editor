@@ -8,6 +8,16 @@ from unittest.mock import patch
 import updater
 
 class DownloadTests(unittest.TestCase):
+    def test_stable_release_and_no_downgrade(self):
+        import json
+        tag='v11.0.1'
+        prefix='https://github.com/'+updater.REPOSITORY+'/releases/download/'+tag+'/'
+        release={'tag_name':tag,'prerelease':False,'draft':False,'assets':[
+            {'name':name,'browser_download_url':prefix+name} for name in (updater.INSTALLER_NAME,updater.CHECKSUM_NAME)]}
+        with patch.object(updater,'CHANNEL','stable'),patch.object(updater,'VERSION','11.0.0'),patch.object(updater,'_download',return_value=json.dumps(release).encode()):
+            self.assertEqual(updater.check_release()['tag'],tag)
+        with patch.object(updater,'CHANNEL','stable'),patch.object(updater,'VERSION','11.0.1'),patch.object(updater,'_download',return_value=json.dumps(release).encode()):
+            self.assertIsNone(updater.check_release())
     def test_verified_cache_and_progress(self):
         payload=b'installer bytes'
         expected=hashlib.sha256(payload).hexdigest().encode()

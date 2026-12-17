@@ -22,3 +22,6 @@ Whole-block dragging and larger edge handles, shared-boundary trimming without o
 
 ## Window dragging fix
 Production title bar and brand header now use an explicit global-coordinate mouse drag with press ownership, a movement threshold, double-click maximize, and restoration from maximized state. Startup centers the window on the cursor monitor's work area. Packaged smoke asserts that the production bridge actually changes window coordinates; native mouse interaction and multi-monitor/DPI behavior still need physical Windows verification. Manual moving does not implement Windows edge snapping.
+
+## 11.0 release and update channel
+Version 11.0.0 uses the stable GitHub Releases channel. The existing installer AppId, directory and LocalAppData storage are retained; later versions install into the current directory. Glass checks releases asynchronously and offers the verified installer with download progress; unsaved subtitles and active work block updating. The integration branch publishes a new immutable stable release only after the Windows checks and installer SHA-256 verification; older published releases are not replaced. Every new release requires a version bump. Actual installation/update on the user's PC remains to be verified.

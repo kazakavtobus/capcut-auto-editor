@@ -13,7 +13,8 @@ Window {
     visible: true
     color: "#0b0b10"
     flags: Qt.Window | Qt.FramelessWindowHint
-    title: "TikTok Factory · Glass Integration"
+    title: "TikTok Factory · "+windowBridge.appVersion
+    readonly property bool unsavedCaptions:captionPage.dirty
     onClosing: function(event) { event.accepted=windowBridge.canClose(); if(event.accepted && captionPage.dirty){event.accepted=false;win.notice="Сохрани или сбрось изменения субтитров."} if(event.accepted) Qt.quit() }
     Connections { target:windowBridge; function onError(message) { win.notice=message } function onCaptionsRequired(key) { captionPage.load(key) } function onAlignmentReady(rows) { captionPage.applyDraft({rows:rows}); win.notice="Проверь новые тайминги перед сохранением." } }
     property bool motionEnabled: true
@@ -426,7 +427,7 @@ Window {
             RowLayout {
                 Layout.fillWidth: true; spacing: 7
                 Rectangle { width: 6; height: 6; radius: 3; color: "#b69ae3" }
-                Copy { text: "Glass Integration"; font.pixelSize: 13; font.weight: Font.Medium; color: win.ink.soft }
+                Copy { text: "Версия "+windowBridge.appVersion; font.pixelSize: 13; font.weight: Font.Medium; color: win.ink.soft }
                 Item { Layout.fillWidth: true }
             }
         }
@@ -1261,7 +1262,7 @@ QuietButton { text:win.autoExport?"Включено":"Выключено";select
                                 Copy { text:"Обновления";font.pixelSize:21;font.weight:Font.DemiBold }
                                 Copy { text:windowBridge.updateStatus;font.pixelSize:13;color:win.ink.muted;Layout.fillWidth:true;wrapMode:Text.WordWrap }
                             }
-                            QuietButton { objectName:"checkUpdates";text:windowBridge.updateAvailable?"Открыть сборку":"Проверить обновления";prominent:true;enabled:!windowBridge.checking;onClicked:if(windowBridge.updateAvailable)windowBridge.openUpdate();else windowBridge.checkUpdates() }
+                            QuietButton { objectName:"checkUpdates";text:windowBridge.updateAvailable?"Установить обновление":"Проверить обновления";prominent:true;enabled:!windowBridge.checking&&!win.live.busy&&!captionPage.dirty;onClicked:if(windowBridge.updateAvailable)windowBridge.openUpdate();else windowBridge.checkUpdates() }
                         }
                     }
                     Item { Layout.fillHeight:true }

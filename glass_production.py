@@ -42,7 +42,9 @@ class ProductionBridge(WindowBridge):
         self._data={}
         self._live={}
         native.glass_mode=True
-        self._status='Glass · интеграционная сборка'
+        from version import VERSION
+        self._status='Установлена версия '+VERSION
+        self._release=None
         self._busy=False
         self._visible=False
         self._show_archive=False
@@ -608,10 +610,61 @@ class ProductionBridge(WindowBridge):
         if self.native.busy() or self.native.pending_exports:
             self.error.emit('Сейчас идёт обработка.');return False
         return True
+    @Property(str,constant=True)
+    def appVersion(self):
+        from version import VERSION
+        return VERSION
     @Slot()
     def checkUpdates(self):
-        self._status='Интеграционная ветка · стабильный канал не изменён'
+        if self.native.busy() or self.native.pending_exports:
+            self.error.emit('Сначала заверши обработку.');return
+        self._release=None;self._update_url=''
+        self._checking=True;self._status='Проверяю GitHub Releases…';self.changed.emit()
+        worker=sys.modules[type(self.native).__module__].UpdateWorker('check')
+        self.native.update_worker=worker
+        worker.finished.connect(self._update_done)
+        worker.start()
+    @Slot()
+    def openUpdate(self):
+        if not self._release or self.native.busy() or self.native.pending_exports:return
+        if self.window and self.window.property('unsavedCaptions'):
+            self.error.emit('Сначала сохрани субтитры.');return
+        release=self._release
+        self._checking=True;self._status='Загружаю установщик '+release['tag']+'…';self.changed.emit()
+        worker=sys.modules[type(self.native).__module__].UpdateWorker('download',release)
+        self.native.update_worker=worker
+        worker.progress.connect(self._download_progress)
+        worker.finished.connect(self._update_done)
+        worker.start()
+    @Slot(int,int)
+    def _download_progress(self,received,total):
+        self._status=('Загрузка · '+str(min(100,round(received*100/total)))+'%' if total else 'Загрузка')+' · '+str(received//1048576)+' МБ'
         self.changed.emit()
+    @Slot()
+    def _update_done(self):
+        worker=self.native.update_worker
+        if worker is None:return
+        worker.wait()
+        mode,result,error=worker.mode,worker.result,worker.error
+        self.native.update_worker=None
+        worker.deleteLater()
+        self._checking=False
+        if error:
+            self._status='Не удалось обновиться: '+error;self.error.emit(self._status)
+        elif mode=='check':
+            self._release=result
+            self._update_url=result['installer'] if result else ''
+            self._status='Доступна '+result['tag']+' · нажми «Установить»' if result else 'Установлена последняя версия '+self.appVersion
+        elif self.native.busy() or self.native.pending_exports or (self.window and self.window.property('unsavedCaptions')):
+            self._status='Установщик сохранён. Заверши обработку и сохрани правки.'
+        else:
+            try:
+                from updater import launch_installer
+                launch_installer(Path(result))
+                QApplication.instance().quit()
+            except Exception as exc:
+                self._status='Установка не запущена: '+str(exc);self.error.emit(self._status)
+        self.changed.emit();self.tick()
 
 def start_glass(native,settings):
     root=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))/'glass_lab'

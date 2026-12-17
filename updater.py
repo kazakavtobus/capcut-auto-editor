@@ -109,5 +109,5 @@ def launch_installer(path:Path):
     if not path.is_file():raise UpdateError('Установщик не найден')
     # Runs per-user (not administrator) and recreates the Start Menu shortcut.
     args=[str(path),'/SILENT','/NORESTART','/CLOSEAPPLICATIONS','/NORESTARTAPPLICATIONS','/STUDIOUPDATE','/LOG='+str(path.parent/'installer.log')]
-    if CHANNEL=='preview' and getattr(sys,'frozen',False):args.append('/DIR='+str(Path(sys.executable).resolve().parent))
+    if getattr(sys,'frozen',False):args.append('/DIR='+str(Path(sys.executable).resolve().parent))
     subprocess.Popen(args,cwd=str(path.parent))
