@@ -1,9 +1,9 @@
 """Live bridge to existing production workers; no simulated writes."""
 import json,sys
 from pathlib import Path
-from PySide6.QtCore import Slot,Signal,Property,QTimer,QUrl,QThread
+from PySide6.QtCore import Slot,Signal,Property,QTimer,QUrl,QThread,QPoint,Qt
 from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices,QCursor,QGuiApplication
 from PySide6.QtWidgets import QMessageBox, QApplication, QFileDialog, QInputDialog
 from datetime import datetime
 from glass_lab.run import WindowBridge
@@ -48,10 +48,50 @@ class ProductionBridge(WindowBridge):
         self._show_archive=False
         self._project_revisions={}
         self._alignment_ids=[]
+        self._window_drag=None
         self.refresh()
         self.timer=QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(250)
+    def placeWindow(self):
+        """Start inside the available work area of the monitor with the cursor."""
+        win=self.window
+        if win is None:return
+        screen=QGuiApplication.screenAt(QCursor.pos()) or win.screen()
+        if screen is None:return
+        area=screen.availableGeometry()
+        win.setScreen(screen)
+        win.resize(min(win.width(),max(win.minimumWidth(),area.width())),
+                   min(win.height(),max(win.minimumHeight(),area.height())))
+        win.setPosition(area.x()+max(0,(area.width()-win.width())//2),
+                        area.y()+max(0,(area.height()-win.height())//2))
+    @Slot(int,int)
+    def beginWindowDrag(self,x,y):
+        win=self.window
+        if win is None:return
+        pos=win.position()
+        self._window_drag={'pointer':QPoint(x,y),'origin':QPoint(pos),
+                           'maximized':win.windowState()==Qt.WindowMaximized,
+                           'ratio':max(0.,min(1.,(x-pos.x())/max(1,win.width()))),
+                           'offset_y':max(8,min(42,y-pos.y()))}
+    @Slot(int,int)
+    def updateWindowDrag(self,x,y):
+        win=self.window;drag=self._window_drag
+        if win is None or drag is None:return
+        point=QPoint(x,y)
+        delta=point-drag['pointer']
+        if not drag.get('started') and delta.manhattanLength()<4:return
+        drag['started']=True
+        if drag['maximized']:
+            win.showNormal()
+            origin=QPoint(x-round(win.width()*drag['ratio']),y-drag['offset_y'])
+            drag.update(origin=origin,pointer=point,maximized=False)
+            win.setPosition(origin)
+        else:
+            win.setPosition(drag['origin']+delta)
+    @Slot()
+    def endWindowDrag(self):
+        self._window_drag=None
     @Property('QVariantMap',notify=stateChanged)
     def state(self):return self._live
     @Property('QVariantList',notify=mediaChanged)
@@ -584,6 +624,7 @@ def start_glass(native,settings):
     if not engine.rootObjects():raise RuntimeError('Не удалось загрузить Glass.')
     window=engine.rootObjects()[0]
     bridge.attach(window)
+    bridge.placeWindow()
     return engine,bridge,window
 
 def smoke_glass(app,engine,bridge,window):
@@ -609,6 +650,12 @@ def smoke_glass(app,engine,bridge,window):
                 assert len(bridge.state.get('profileFonts',[]))==4
                 assert len(bridge.storageSettings()['names'])==4
                 assert 'token' not in bridge.telegramSettings()
+                before=window.position()
+                bridge.beginWindowDrag(before.x()+300,before.y()+30)
+                bridge.updateWindowDrag(before.x()+324,before.y()+48)
+                assert window.position()==before+QPoint(24,18), 'Window did not follow title drag'
+                bridge.endWindowDrag();window.setPosition(before)
+                report['window_drag']=True
             if index==9:
                 report['ok']=True;finish();return
             window.setProperty('activeTab',index)

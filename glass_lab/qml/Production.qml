@@ -103,6 +103,25 @@ Window {
         font.pixelSize: 16; renderType: Text.QtRendering
         elide: Text.ElideRight
     }
+    // The title bar owns the pointer from the press, not after a DragHandler
+    // threshold. Explicit global coordinates avoid Qt/Windows system-move failures.
+    component WindowDragArea: MouseArea {
+        acceptedButtons:Qt.LeftButton
+        preventStealing:true
+        cursorShape:pressed?Qt.ClosedHandCursor:Qt.ArrowCursor
+        onPressed:mouse=>{
+            let p=mapToGlobal(mouse.x,mouse.y)
+            windowBridge.beginWindowDrag(Math.round(p.x),Math.round(p.y))
+        }
+        onPositionChanged:mouse=>{
+            if(!pressed)return
+            let p=mapToGlobal(mouse.x,mouse.y)
+            windowBridge.updateWindowDrag(Math.round(p.x),Math.round(p.y))
+        }
+        onReleased:windowBridge.endWindowDrag()
+        onCanceled:windowBridge.endWindowDrag()
+        onDoubleClicked:{windowBridge.endWindowDrag();win.toggleMaximize()}
+    }
     component GlassTip: ToolTip {
         id: tip
         delay: 500; timeout: 3500
@@ -352,6 +371,7 @@ Window {
             anchors.fill: parent; anchors.margins: 16; spacing: 7
             RowLayout {
                 Layout.fillWidth: true; Layout.bottomMargin: 30; spacing: 11
+                WindowDragArea { objectName:"brandDragArea";anchors.fill:parent;z:2 }
                 Image {
                     id: brandImage
                     source: "art/factory.svg"
@@ -423,8 +443,7 @@ Window {
                 Item {
                     Layout.fillWidth:true;Layout.preferredHeight:43
                     Copy { anchors.left:parent.left;anchors.verticalCenter:parent.verticalCenter;text:win.sections[win.activeTab];font.pixelSize:15;color:win.ink.muted }
-                    TapHandler { onDoubleTapped:win.toggleMaximize() }
-                    DragHandler { target:null;onActiveChanged:if(active)windowBridge.moveWindow() }
+                    WindowDragArea { objectName:"titleDragArea";anchors.fill:parent }
                 }
                 Rectangle { width: 7; height: 7; radius: 4; color: "#87c9ae" }
                 Copy { text: win.live.busy?"Обработка":"Готово"; font.pixelSize: 13; color: win.ink.muted }

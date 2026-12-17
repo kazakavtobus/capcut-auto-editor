@@ -19,3 +19,6 @@ Separate large library models from frequent playback/status updates; no full dis
 
 ## Subtitle drag feedback
 Whole-block dragging and larger edge handles, shared-boundary trimming without overlap, stable press snapshots and 1×–8× timeline zoom with horizontal scrolling. Adjacent captions are shortened if necessary (minimum 20 ms); their text is not changed. Actual mouse interaction still needs Windows user verification.
+
+## Window dragging fix
+Production title bar and brand header now use an explicit global-coordinate mouse drag with press ownership, a movement threshold, double-click maximize, and restoration from maximized state. Startup centers the window on the cursor monitor's work area. Packaged smoke asserts that the production bridge actually changes window coordinates; native mouse interaction and multi-monitor/DPI behavior still need physical Windows verification. Manual moving does not implement Windows edge snapping.
